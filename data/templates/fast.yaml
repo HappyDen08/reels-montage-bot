@@ -1,0 +1,9 @@
+width: 1080
+height: 1920
+fps: 30
+photo_duration: 1.5
+motion: pan
+transition: slide
+transition_duration: 0.3
+clip_fit: pad
+music: null

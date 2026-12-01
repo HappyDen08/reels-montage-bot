@@ -1,0 +1,9 @@
+server {
+    listen 8080;
+    # upstream errors would log the full upstream URL, which contains the bot token
+    error_log /dev/null;
+
+    location / {
+        proxy_pass http://telegram-bot-api:8081/bot${TELEGRAM_BOT_TOKEN}/;
+    }
+}

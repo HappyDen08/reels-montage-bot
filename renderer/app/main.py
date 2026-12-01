@@ -1,0 +1,350 @@
+import base64
+import json
+import logging
+import shutil
+import threading
+from pathlib import Path
+
+from app import post, render
+from app.render import (
+    BRIEF,
+    DATA,
+    IMAGE_EXTS,
+    JOBS,
+    MAX_FILE_BYTES,
+    MAX_FILES,
+    OUTPUT,
+    READY,
+    SOUND,
+    STYLE,
+    TEMPLATE_NAME,
+    VIDEO_EXTS,
+    media_files,
+    parts_of,
+    safe_path,
+)
+from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
+
+INBOX = DATA / "inbox"
+TG_FILES = DATA / "tg"
+MAX_PREVIEWS = 4
+MAX_LISTED_OUTPUTS = 10
+MAX_BRIEF = 4000
+# a beat template whose switches come from the model (the montage in /render), not from the template
+AI_TEMPLATE = "ai"
+
+logger = logging.getLogger(__name__)
+app = FastAPI()
+render_lock = threading.Lock()
+# files of an album arrive at once; which one becomes the sound must not race
+inbox_lock = threading.Lock()
+# a Publish pressed again after the bot gave up waiting must find the first one finished, not post a second time
+publish_lock = threading.Lock()
+
+
+class IncomingFile(BaseModel):
+    message_id: int = Field(ge=0, lt=10**12)
+    src: str
+    ext: str
+    start: float | None = Field(default=None, ge=0)
+    end: float | None = Field(default=None, gt=0)
+    # Telegram limits captions to 1024 characters
+    brief: str | None = Field(default=None, max_length=1024)
+
+
+class Brief(BaseModel):
+    text: str = Field(min_length=1, max_length=MAX_BRIEF)
+
+
+class JobFiles(BaseModel):
+    job_id: int = Field(gt=0)
+    chat_id: int
+
+
+class PhotoFit(BaseModel):
+    fit: post.Fit
+
+
+class AudioChoice(BaseModel):
+    # None goes back to the Reel's own sound
+    audio_id: str | None = Field(pattern=r"^\d{1,20}$")
+
+
+class Publish(BaseModel):
+    caption: str = Field(min_length=1, max_length=post.MAX_CAPTION)
+
+
+class RenderRequest(BaseModel):
+    job_id: int = Field(gt=0)
+    template: str = Field(pattern=TEMPLATE_NAME)
+    montage: render.Montage | None = None
+
+
+@app.exception_handler(render.RenderError)
+def render_error(request: Request, exc: render.RenderError):
+    logger.warning("%s %s: %s", request.method, request.url.path, exc)
+    return JSONResponse(status_code=422, content={"detail": str(exc)})
+
+
+@app.exception_handler(RequestValidationError)
+def validation_error(request: Request, exc: RequestValidationError):
+    logger.warning("%s %s: %s", request.method, request.url.path, exc.errors())
+    return JSONResponse(status_code=422, content={"detail": jsonable_encoder(exc.errors())})
+
+
+def current_dir(chat_id: int):
+    return INBOX / str(chat_id) / "current"
+
+
+def add_brief(target: Path, text: str) -> None:
+    """The owner's wishes for this Reel: what to write on it and how to edit it; captions of videos add to it."""
+    path = target / BRIEF
+    brief = (path.read_text() + "\n" if path.is_file() else "") + text
+    if len(brief) > MAX_BRIEF:
+        raise HTTPException(409, f"the text for this video would be over {MAX_BRIEF} characters")
+    path.write_text(brief)
+
+
+@app.post("/inbox/{chat_id}/files", status_code=201)
+def add_file(chat_id: int, body: IncomingFile):
+    ext = body.ext.lower()
+    if ext not in IMAGE_EXTS | VIDEO_EXTS:
+        raise HTTPException(422, f"unsupported file type: {ext}")
+    src = safe_path(TG_FILES, body.src)
+    if not src.is_file():
+        raise HTTPException(422, "source file not found")
+    if src.stat().st_size > MAX_FILE_BYTES:
+        raise HTTPException(413, "file is too large")
+    target = current_dir(chat_id)
+    with inbox_lock:
+        parts = parts_of(target)
+        if not (target / READY).is_file():
+            role = "material"
+            if len(parts.material) >= MAX_FILES:
+                raise HTTPException(409, f"inbox already has {MAX_FILES} files")
+        elif ext not in VIDEO_EXTS:
+            raise HTTPException(422, "after Матеріал готовий, send videos: first the one with the music, then an example")
+        elif parts.sound is None:
+            role = SOUND
+        elif parts.style is None:
+            role = STYLE
+        else:
+            raise HTTPException(409, "the music and the example are already here; send text or press Монтувати")
+        trim = ext in VIDEO_EXTS and body.start is not None and body.end is not None
+        if trim and body.end <= body.start:
+            raise HTTPException(422, "trim end must be greater than start")
+        stem = f"{body.message_id:012d}" if role == "material" else role
+        target.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(src, target / f"{stem}.{ext}")
+        if trim:
+            (target / f"{stem}.json").write_text(json.dumps({"start": body.start, "end": body.end}))
+        if ext in VIDEO_EXTS and body.brief:
+            add_brief(target, body.brief)
+        seconds = render.probe_duration(target / f"{stem}.{ext}") if ext in VIDEO_EXTS else None
+        return {"role": role, "seconds": seconds and round(seconds, 1), "count": len(parts_of(target).material)}
+
+
+@app.post("/inbox/{chat_id}/ready")
+def material_ready(chat_id: int):
+    """Files sent after this are the video with the sound, then a Reel to take ideas from."""
+    target = current_dir(chat_id)
+    material = parts_of(target).material
+    if not material:
+        raise HTTPException(409, "no material yet: send photos or videos first")
+    (target / READY).touch()
+    photos = sum(render.ext(f) in IMAGE_EXTS for f in material)
+    return {"photos": photos, "clips": len(material) - photos}
+
+
+@app.post("/inbox/{chat_id}/brief", status_code=201)
+def add_text(chat_id: int, body: Brief):
+    """Wishes for what comes of the inbox: the text on a Reel, or who to tag and what to say in a post."""
+    target = current_dir(chat_id)
+    target.mkdir(parents=True, exist_ok=True)
+    with inbox_lock:
+        add_brief(target, body.text)
+    return {"chat_id": chat_id}
+
+
+@app.get("/inbox/{chat_id}")
+def inbox_count(chat_id: int):
+    parts = parts_of(current_dir(chat_id))
+    return {
+        "count": len(parts.material),
+        "templates": list(render.compatible_templates(parts)),
+        "post_problem": post.post_problem(current_dir(chat_id)),
+    }
+
+
+@app.delete("/inbox/{chat_id}", status_code=204)
+def clear_inbox(chat_id: int):
+    target = current_dir(chat_id)
+    if target.is_dir():
+        shutil.rmtree(target)
+
+
+@app.post("/jobs", status_code=201)
+def create_job_files(body: JobFiles):
+    src = current_dir(body.chat_id)
+    dst = JOBS / str(body.job_id)
+    if not media_files(src):
+        raise HTTPException(409, "no files in inbox")
+    if dst.exists():
+        raise HTTPException(409, f"job {body.job_id} already has files")
+    JOBS.mkdir(exist_ok=True)
+    shutil.move(src, dst)
+    return {"job_id": body.job_id, "files": len(media_files(dst))}
+
+
+@app.post("/render")
+def render_job(body: RenderRequest):
+    with render_lock:
+        output, duration = render.render(body.job_id, body.template, body.montage)
+    return {"job_id": body.job_id, "output_path": str(output), "duration": round(duration, 2)}
+
+
+@app.get("/jobs/{job_id}/beats")
+def job_beats(job_id: int):
+    if parts_of(JOBS / str(job_id)).sound is None:
+        raise HTTPException(409, "job has no video with the sound")
+    return {"job_id": job_id, **render.beat_candidates(JOBS / str(job_id))}
+
+
+@app.get("/jobs/{job_id}/material")
+def job_material(job_id: int):
+    """What the model builds a montage from: a preview of each photo and a frame sheet of each clip."""
+    items = []
+    for i, f in enumerate(parts_of(JOBS / str(job_id)).material[: render.MAX_MATERIAL], start=1):
+        if render.ext(f) in IMAGE_EXTS:
+            items.append({"item": i, "kind": "photo", "image": base64.b64encode(render.preview_jpeg(f)).decode()})
+        else:
+            sheet, fps = render.clip_sheet(f)
+            seconds = render.trim_range(f)[1]
+            items.append({
+                "item": i, "kind": "clip", "seconds": round(seconds, 2), "sheet_fps": round(fps, 3),
+                "image": base64.b64encode(sheet).decode(),
+            })
+    if not items:
+        raise HTTPException(404, f"job {job_id} has no material")
+    return {"job_id": job_id, "items": items}
+
+
+class StyleTransition(BaseModel):
+    # the model sees only the first STYLE_MAX_SECONDS, but may still place a change a little past them
+    time: float = Field(ge=0, le=render.MAX_TOTAL_SECONDS)
+    looks_like: str = Field(max_length=1000)
+
+
+class Style(BaseModel):
+    """The model's reading of the Reel whose editing to copy; stored so each next variant reuses it."""
+
+    idea: str = Field(max_length=4000)
+    pacing: str = Field(max_length=2000)
+    transitions: list[StyleTransition] = Field(max_length=100)
+    not_reproducible: str = Field(max_length=2000)
+
+
+@app.get("/jobs/{job_id}/style")
+def job_style(job_id: int):
+    """Frame sheets of the video to copy the editing of, while it still needs to be analysed."""
+    job_dir = JOBS / str(job_id)
+    video = parts_of(job_dir).style
+    if video is None or (job_dir / render.STYLE_FILE).is_file():
+        return {"job_id": job_id, "needed": False}
+    sheets, cuts = render.style_sheets(video)
+    return {
+        "job_id": job_id,
+        "needed": True,
+        "sheets": [base64.b64encode(sheet).decode() for sheet in sheets],
+        "cuts": cuts,
+        "brief": render.brief_of(job_dir),
+    }
+
+
+@app.put("/jobs/{job_id}/style")
+def save_style(job_id: int, body: Style):
+    job_dir = JOBS / str(job_id)
+    if not job_dir.is_dir():
+        raise HTTPException(404, f"job {job_id} not found")
+    (job_dir / render.STYLE_FILE).write_text(body.model_dump_json())
+    return {"job_id": job_id}
+
+
+@app.get("/jobs/{job_id}/templates/next")
+def next_template(job_id: int, after: str = Query(pattern=TEMPLATE_NAME)):
+    # the next variant of a montage by the model is a new montage by the model
+    if after == AI_TEMPLATE:
+        return {"template": AI_TEMPLATE}
+    kind = render.load_template(after).kind
+    fitting = render.compatible_templates(parts_of(JOBS / str(job_id)))
+    names = [name for name, k in fitting.items() if k == kind and name != AI_TEMPLATE]
+    if not names:
+        raise HTTPException(409, "no variant fits this job")
+    return {"template": ([name for name in names if name > after] or names)[0]}
+
+
+@app.get("/jobs/{job_id}/previews")
+def job_previews(job_id: int):
+    files = parts_of(JOBS / str(job_id)).material
+    if not files:
+        raise HTTPException(404, f"job {job_id} has no material")
+    images = [f for f in files if render.ext(f) in IMAGE_EXTS] or files
+    encoded = [base64.b64encode(render.preview_jpeg(f)).decode() for f in images[:MAX_PREVIEWS]]
+    if not post.is_post(job_id):
+        return {"job_id": job_id, "images": encoded, "post": False}
+    return {
+        "job_id": job_id, "images": encoded, "post": True,
+        "brief": render.brief_of(JOBS / str(job_id)), "items": post.items(job_id),
+    }
+
+
+@app.post("/posts/{job_id}/prepare")
+def prepare_post(job_id: int):
+    with render_lock:
+        return {"job_id": job_id, "items": post.prepare(job_id)}
+
+
+@app.put("/posts/{job_id}/photos/{n}")
+def fit_photo(job_id: int, n: int, body: PhotoFit):
+    with render_lock:
+        return {"job_id": job_id, "items": post.refit(job_id, n, body.fit)}
+
+
+@app.get("/jobs/{job_id}/audio")
+def reel_audio(job_id: int, q: str | None = Query(None, min_length=1, max_length=100)):
+    """The track chosen for the Reel and up to five to choose from: found by q, or trending."""
+    return {"job_id": job_id, "selected": post.selected_audio(job_id), "tracks": post.search_audio(q)}
+
+
+@app.put("/jobs/{job_id}/audio")
+def choose_reel_audio(job_id: int, body: AudioChoice):
+    return {"job_id": job_id, "selected": post.choose_audio(job_id, body.audio_id)}
+
+
+@app.post("/jobs/{job_id}/publish")
+def publish_job(job_id: int, body: Publish):
+    with publish_lock:
+        return {"job_id": job_id, **post.publish(job_id, body.caption)}
+
+
+@app.get("/outputs")
+def list_outputs():
+    job_ids = sorted((int(p.stem) for p in OUTPUT.glob("*.mp4") if p.stem.isdigit()), reverse=True)
+    return {
+        "outputs": [
+            {"job_id": i, "size_mb": round((OUTPUT / f"{i}.mp4").stat().st_size / 1e6, 1)}
+            for i in job_ids[:MAX_LISTED_OUTPUTS]
+        ]
+    }
+
+
+@app.delete("/outputs/{job_id}", status_code=204)
+def delete_output(job_id: int):
+    path = OUTPUT / f"{job_id}.mp4"
+    if not path.is_file():
+        raise HTTPException(404, f"video {job_id} not found")
+    path.unlink()

@@ -1,0 +1,3892 @@
+[
+  {
+    "id": "reelsTelegram0001",
+    "name": "Reels Telegram",
+    "active": false,
+    "nodes": [
+      {
+        "id": "34eef704-a656-583b-b95f-67bc08a1327d",
+        "name": "Telegram Trigger",
+        "type": "n8n-nodes-base.telegramTrigger",
+        "typeVersion": 1.5,
+        "position": [
+          0,
+          600
+        ],
+        "parameters": {
+          "updates": [
+            "message",
+            "callback_query"
+          ],
+          "additionalFields": {
+            "userIds": "__ALLOWED_TG_USER_IDS__"
+          }
+        },
+        "credentials": {
+          "telegramApi": {
+            "id": "reelsTelegram0001",
+            "name": "Telegram local"
+          }
+        },
+        "webhookId": "2f6f5b0e-8c1d-4e0a-9a53-7d1c6b1e4a10"
+      },
+      {
+        "id": "ece732f7-d0ad-575b-ac12-619514b42af2",
+        "name": "Allowed",
+        "type": "n8n-nodes-base.if",
+        "typeVersion": 2.2,
+        "position": [
+          220,
+          600
+        ],
+        "parameters": {
+          "conditions": {
+            "options": {
+              "caseSensitive": true,
+              "leftValue": "",
+              "typeValidation": "strict",
+              "version": 2
+            },
+            "conditions": [
+              {
+                "id": "6b1f0a52-2f0e-4c57-9d0b-3a8f5d2c7e11",
+                "leftValue": "={{ '__ALLOWED_TG_USER_IDS__'.split(',').includes(String($json.message?.from?.id ?? $json.callback_query?.from?.id)) }}",
+                "rightValue": "",
+                "operator": {
+                  "type": "boolean",
+                  "operation": "true",
+                  "singleValue": true
+                }
+              }
+            ],
+            "combinator": "and"
+          },
+          "options": {}
+        }
+      },
+      {
+        "id": "3f88d166-26d8-5093-9526-bd35b51b81af",
+        "name": "Parse",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          440,
+          600
+        ],
+        "parameters": {
+          "mode": "runOnceForEachItem",
+          "jsCode": "const u = $json;\nconst out = { kind: 'ignore' };\nif (u.callback_query) {\n  const q = u.callback_query;\n  const m = /^(tpl|a|r|x|s|d|n|p|f|m|u):([a-z0-9_-]{1,40})$/.exec(q.data ?? '');\n  out.query_id = q.id;\n  out.chat_id = q.message?.chat?.id;\n  out.message_id = q.message?.message_id;\n  // a post's buttons carry the message ids of its photos, so a fit or a new caption keeps them\n  out.markup = q.message?.reply_markup;\n  out.query_data = q.data;\n  const argOk = m && (m[1] === 'tpl'\n    || (m[1] === 'p' ? ['cedit', 'cclear', 'medit', 'mclear', 'pedit', 'pclear'].includes(m[2])\n      : m[1] === 'f' ? /^\\d{1,15}-\\d{1,2}-(crop|white|blur)-\\d{1,15}$/.test(m[2])\n      : m[1] === 'u' ? /^\\d{1,15}-\\d{1,20}$/.test(m[2])\n      : /^\\d{1,15}$/.test(m[2])));\n  if (argOk && out.chat_id) {\n    out.kind = m[1];\n    out.arg = m[2];\n  }\n} else if (u.message) {\n  const msg = u.message;\n  out.chat_id = msg.chat.id;\n  out.message_id = msg.message_id;\n  const text = (msg.text ?? '').trim();\n  const command = {\n    '/go': 'go', '/clear': 'clear', '/videos': 'videos', '/prompt': 'prompt', '/ready': 'ready', '/start': 'start',\n    'Матеріал готовий': 'ready', 'Монтувати': 'go',\n    'Викласти відео': 'video', 'Викласти пост': 'post', 'Назад': 'menu', 'Підготувати пост': 'postgo',\n  }[text.split('@')[0]];\n  const replyTo = msg.reply_to_message;\n  const requested = !replyTo?.from?.is_bot ? null\n    : (replyTo.text ?? '').startsWith('Reply to this message with your instructions for captions and hashtags') ? 'caption_instructions'\n    : (replyTo.text ?? '').startsWith('Reply to this message with your instructions for the montage') ? 'montage_instructions'\n    : (replyTo.text ?? '').startsWith('Reply to this message with your instructions for post captions and hashtags') ? 'post_caption_instructions' : null;\n  const isInstructions = requested && msg.text;\n  const musicFor = replyTo?.from?.is_bot ? /^Music for Reel (\\d{1,15})\\./.exec(replyTo.text ?? '') : null;\n  const doc = msg.document;\n  let file;\n  if (msg.photo) file = { id: msg.photo.at(-1).file_id, ext: 'jpg' };\n  else if (msg.video) file = { id: msg.video.file_id, name: msg.video.file_name, mime: msg.video.mime_type ?? 'video/mp4' };\n  else if (doc && /^(image|video)\\//.test(doc.mime_type ?? '')) file = { id: doc.file_id, name: doc.file_name, mime: doc.mime_type };\n  if (command) {\n    out.kind = command;\n    // the montage is always made by the model; the other templates stay on the server, out of the bot\n    if (command === 'go') out.arg = 'ai';\n    if (command === 'postgo') out.arg = 'post';\n  } else if (isInstructions) {\n    out.kind = 'setprompt';\n    out.key = requested;\n    out.text = text;\n  } else if (musicFor && text) {\n    out.kind = 'music';\n    out.arg = musicFor[1];\n    out.text = text.slice(0, 100);\n  } else if (text && !text.startsWith('/')) {\n    out.kind = 'brief';\n    out.text = text;\n  } else if (file) {\n    const fromName = /\\.([A-Za-z0-9]{1,5})$/.exec(file.name ?? '')?.[1];\n    const ext = (file.ext ?? fromName ?? file.mime.split('/')[1]).toLowerCase();\n    out.kind = 'file';\n    out.file_id = file.id;\n    out.ext = ext === 'quicktime' ? 'mov' : ext;\n    const trim = (file.mime ?? '').startsWith('video/')\n      ? /^\\s*(\\d+(?:\\.\\d+)?)\\s*-\\s*(\\d+(?:\\.\\d+)?)\\s*$/.exec(msg.caption ?? '')\n      : null;\n    if (trim && Number(trim[2]) > Number(trim[1])) {\n      out.start = Number(trim[1]);\n      out.end = Number(trim[2]);\n    } else if ((file.mime ?? '').startsWith('video/') && (msg.caption ?? '').trim()) {\n      out.brief = msg.caption.trim();\n    }\n  }\n}\nreturn { json: out };"
+        }
+      },
+      {
+        "id": "4deac37b-e1c0-53e2-81c7-6d052233b75a",
+        "name": "Route",
+        "type": "n8n-nodes-base.switch",
+        "typeVersion": 3.2,
+        "position": [
+          660,
+          600
+        ],
+        "parameters": {
+          "mode": "expression",
+          "numberOutputs": 26,
+          "output": "={{ ['file', 'go', 'clear', 'videos', 'tpl', 'r', 'a', 'x', 's', 'd', 'n', 'prompt', 'p', 'setprompt', 'ignore', 'ready', 'brief', 'start', 'video', 'post', 'menu', 'postgo', 'f', 'm', 'u', 'music'].indexOf($json.kind) }}"
+        }
+      },
+      {
+        "id": "2b76c329-bbde-5c32-b713-489b22e69d25",
+        "name": "Answer Callback",
+        "type": "n8n-nodes-base.telegram",
+        "typeVersion": 1.2,
+        "position": [
+          900,
+          1500
+        ],
+        "parameters": {
+          "resource": "callback",
+          "operation": "answerQuery",
+          "queryId": "={{ $json.query_id }}",
+          "additionalFields": {
+            "text": "={{ ['tpl', 'n'].includes($json.kind) ? 'Rendering...' : '' }}"
+          }
+        },
+        "credentials": {
+          "telegramApi": {
+            "id": "reelsTelegram0001",
+            "name": "Telegram local"
+          }
+        },
+        "onError": "continueRegularOutput"
+      },
+      {
+        "id": "21d7bcaa-5561-547d-af97-5a89570137d9",
+        "name": "Get File",
+        "type": "n8n-nodes-base.telegram",
+        "typeVersion": 1.2,
+        "position": [
+          900,
+          0
+        ],
+        "parameters": {
+          "resource": "file",
+          "operation": "get",
+          "fileId": "={{ $json.file_id }}",
+          "download": false
+        },
+        "credentials": {
+          "telegramApi": {
+            "id": "reelsTelegram0001",
+            "name": "Telegram local"
+          }
+        }
+      },
+      {
+        "id": "c1ffc635-2c68-5cbf-b457-97080d115662",
+        "name": "Save To Inbox",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          1120,
+          0
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "=http://renderer:8000/inbox/{{ $('Parse').first().json.chat_id }}/files",
+          "options": {},
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({ message_id: $('Parse').first().json.message_id, src: $json.result.file_path, ext: $('Parse').first().json.ext, start: $('Parse').first().json.start ?? null, end: $('Parse').first().json.end ?? null, brief: $('Parse').first().json.brief ?? null }) }}"
+        },
+        "onError": "continueErrorOutput"
+      },
+      {
+        "id": "9ec850b1-1ca8-5087-a43e-cda5227c2727",
+        "name": "Send Not Accepted",
+        "type": "n8n-nodes-base.telegram",
+        "typeVersion": 1.2,
+        "position": [
+          1340,
+          0
+        ],
+        "parameters": {
+          "operation": "sendMessage",
+          "chatId": "={{ $('Parse').first().json.chat_id }}",
+          "text": "={{ ('File not accepted: ' + String($json.error?.message ?? $json.error ?? 'unknown error').slice(0, 300)).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}",
+          "additionalFields": {
+            "appendAttribution": false,
+            "parse_mode": "HTML"
+          }
+        },
+        "credentials": {
+          "telegramApi": {
+            "id": "reelsTelegram0001",
+            "name": "Telegram local"
+          }
+        }
+      },
+      {
+        "id": "fd82deee-ea16-5905-879f-7fd1bd33761f",
+        "name": "Is Material",
+        "type": "n8n-nodes-base.switch",
+        "typeVersion": 3.2,
+        "position": [
+          1340,
+          -160
+        ],
+        "parameters": {
+          "mode": "expression",
+          "numberOutputs": 2,
+          "output": "={{ $json.role === 'material' ? 0 : 1 }}"
+        }
+      },
+      {
+        "id": "7d850255-0bc9-5c29-b8a4-831f676cd160",
+        "name": "Send Role",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          1560,
+          -160
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "=http://tg-proxy:8080/sendMessage",
+          "options": {},
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, text: $json.role === 'sound' ? 'Music: ' + $json.seconds + ' s. Next, if you like: an example Reel to take ideas from, a text with your wishes (what to write on the video and where), then Монтувати.' : 'Example: ' + $json.seconds + ' s. Next, if you like: a text with your wishes, then Монтувати.', reply_markup: { keyboard: [[{ text: 'Матеріал готовий' }, { text: 'Монтувати' }], [{ text: 'Назад' }]], resize_keyboard: true, is_persistent: true } }) }}"
+        }
+      },
+      {
+        "id": "adc92104-df24-5676-8495-e353c80d7abb",
+        "name": "Material Ready",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          900,
+          -320
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "=http://renderer:8000/inbox/{{ $json.chat_id }}/ready",
+          "options": {}
+        },
+        "onError": "continueErrorOutput"
+      },
+      {
+        "id": "94573786-cdd8-578d-98b5-41aed8cad50c",
+        "name": "Send Ready",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          1120,
+          -320
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "=http://tg-proxy:8080/sendMessage",
+          "options": {},
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, text: 'Material: ' + $json.photos + ' photos, ' + $json.clips + ' videos. Now send the video with the music; then, if you like, an example Reel and a text with your wishes. Then press Монтувати.', reply_markup: { keyboard: [[{ text: 'Матеріал готовий' }, { text: 'Монтувати' }], [{ text: 'Назад' }]], resize_keyboard: true, is_persistent: true } }) }}"
+        }
+      },
+      {
+        "id": "17d61bd1-2b65-545d-8f71-349800002031",
+        "name": "Send Not Ready",
+        "type": "n8n-nodes-base.telegram",
+        "typeVersion": 1.2,
+        "position": [
+          1120,
+          -480
+        ],
+        "parameters": {
+          "operation": "sendMessage",
+          "chatId": "={{ $('Parse').first().json.chat_id }}",
+          "text": "={{ String($json.error?.message ?? $json.error ?? 'unknown error').slice(0, 300).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}",
+          "additionalFields": {
+            "appendAttribution": false,
+            "parse_mode": "HTML"
+          }
+        },
+        "credentials": {
+          "telegramApi": {
+            "id": "reelsTelegram0001",
+            "name": "Telegram local"
+          }
+        }
+      },
+      {
+        "id": "1e35ed2f-637a-577d-816f-e5462334afe5",
+        "name": "Save Brief",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          900,
+          -640
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "=http://renderer:8000/inbox/{{ $json.chat_id }}/brief",
+          "options": {},
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({ text: $json.text }) }}"
+        },
+        "onError": "continueErrorOutput"
+      },
+      {
+        "id": "b8f16a34-0254-5794-9488-c8e15518a553",
+        "name": "Send Brief Saved",
+        "type": "n8n-nodes-base.telegram",
+        "typeVersion": 1.2,
+        "position": [
+          1120,
+          -640
+        ],
+        "parameters": {
+          "operation": "sendMessage",
+          "chatId": "={{ $('Parse').first().json.chat_id }}",
+          "text": "={{ 'Text saved: the montage or the post caption will follow it.' }}",
+          "additionalFields": {
+            "appendAttribution": false
+          }
+        },
+        "credentials": {
+          "telegramApi": {
+            "id": "reelsTelegram0001",
+            "name": "Telegram local"
+          }
+        }
+      },
+      {
+        "id": "b9631312-41bb-5b86-8d40-8adfa85147e7",
+        "name": "Send Menu",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          900,
+          -960
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "=http://tg-proxy:8080/sendMessage",
+          "options": {},
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, text: 'Choose what to make.', reply_markup: { keyboard: [[{ text: 'Викласти відео' }, { text: 'Викласти пост' }]], resize_keyboard: true, is_persistent: true } }) }}"
+        }
+      },
+      {
+        "id": "a5905ab4-b4cd-5724-96a6-9110ce7fb8ad",
+        "name": "Send Help",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          900,
+          -800
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "=http://tg-proxy:8080/sendMessage",
+          "options": {},
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, text: 'Send photos and videos for the Reel, then press Матеріал готовий. After it: the video with the music, optionally an example Reel and a text with your wishes, then Монтувати.', reply_markup: { keyboard: [[{ text: 'Матеріал готовий' }, { text: 'Монтувати' }], [{ text: 'Назад' }]], resize_keyboard: true, is_persistent: true } }) }}"
+        }
+      },
+      {
+        "id": "4ac7103d-e6c3-54bb-9c96-76c1c1e1f20c",
+        "name": "Send Post Help",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          900,
+          -1120
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "=http://tg-proxy:8080/sendMessage",
+          "options": {},
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, text: 'Send the photos for the post, as files for full quality: one makes a post, several (up to 10) a carousel. Then, if you like, a text: who to tag (@username) and what to say. Then press Підготувати пост.', reply_markup: { keyboard: [[{ text: 'Підготувати пост' }], [{ text: 'Назад' }]], resize_keyboard: true, is_persistent: true } }) }}"
+        }
+      },
+      {
+        "id": "d637b7f3-57ad-5b82-bf87-c650ff1819c2",
+        "name": "Post Inbox",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          900,
+          -1280
+        ],
+        "parameters": {
+          "method": "GET",
+          "url": "=http://renderer:8000/inbox/{{ $json.chat_id }}",
+          "options": {}
+        }
+      },
+      {
+        "id": "d98ff58b-fdf2-5aea-bf33-965bdc11aa37",
+        "name": "Can Post",
+        "type": "n8n-nodes-base.switch",
+        "typeVersion": 3.2,
+        "position": [
+          1010,
+          -1280
+        ],
+        "parameters": {
+          "mode": "expression",
+          "numberOutputs": 2,
+          "output": "={{ $json.post_problem ? 0 : 1 }}"
+        }
+      },
+      {
+        "id": "21e6a4b6-284b-5896-b0d4-9b52011a7c81",
+        "name": "Send Cannot Post",
+        "type": "n8n-nodes-base.telegram",
+        "typeVersion": 1.2,
+        "position": [
+          1120,
+          -1360
+        ],
+        "parameters": {
+          "operation": "sendMessage",
+          "chatId": "={{ $('Parse').first().json.chat_id }}",
+          "text": "={{ 'Cannot make a post: ' + $json.post_problem + '.' }}",
+          "additionalFields": {
+            "appendAttribution": false
+          }
+        },
+        "credentials": {
+          "telegramApi": {
+            "id": "reelsTelegram0001",
+            "name": "Telegram local"
+          }
+        }
+      },
+      {
+        "id": "7530831e-b2ee-51a7-b9c5-fcf2a8da416e",
+        "name": "Send Preparing",
+        "type": "n8n-nodes-base.telegram",
+        "typeVersion": 1.2,
+        "position": [
+          1120,
+          -1200
+        ],
+        "parameters": {
+          "operation": "sendMessage",
+          "chatId": "={{ $('Parse').first().json.chat_id }}",
+          "text": "={{ 'Preparing the post.' }}",
+          "additionalFields": {
+            "appendAttribution": false
+          }
+        },
+        "credentials": {
+          "telegramApi": {
+            "id": "reelsTelegram0001",
+            "name": "Telegram local"
+          }
+        }
+      },
+      {
+        "id": "b1ef2f4a-89e6-5cc9-9cb2-636a1f251396",
+        "name": "Inbox Count",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          900,
+          160
+        ],
+        "parameters": {
+          "method": "GET",
+          "url": "=http://renderer:8000/inbox/{{ $json.chat_id }}",
+          "options": {}
+        }
+      },
+      {
+        "id": "e93bda88-2ce3-5aee-a233-cfcf4350e643",
+        "name": "Can Montage",
+        "type": "n8n-nodes-base.switch",
+        "typeVersion": 3.2,
+        "position": [
+          1010,
+          160
+        ],
+        "parameters": {
+          "mode": "expression",
+          "numberOutputs": 2,
+          "output": "={{ $json.templates.includes('ai') ? 1 : 0 }}"
+        }
+      },
+      {
+        "id": "85f4a7f9-828b-556f-a155-9e0e3e4b0ba8",
+        "name": "Send Cannot Montage",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          1120,
+          80
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "=http://tg-proxy:8080/sendMessage",
+          "options": {},
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, text: !$json.count ? 'No files yet. Send photos or videos first.' : 'The montage needs 1 to 12 photos or videos, then Матеріал готовий and the video with the music. Files now: ' + $json.count + '.', reply_markup: { keyboard: [[{ text: 'Матеріал готовий' }, { text: 'Монтувати' }], [{ text: 'Назад' }]], resize_keyboard: true, is_persistent: true } }) }}"
+        }
+      },
+      {
+        "id": "18dd3204-0d39-556b-87ad-07e1bb418167",
+        "name": "Send Montaging",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          1120,
+          240
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "=http://tg-proxy:8080/sendMessage",
+          "options": {},
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, text: 'Making the montage, it takes a few minutes.', reply_markup: { keyboard: [[{ text: 'Матеріал готовий' }, { text: 'Монтувати' }], [{ text: 'Назад' }]], resize_keyboard: true, is_persistent: true } }) }}"
+        }
+      },
+      {
+        "id": "53f48a0a-9d8c-5b24-9923-d28eed38fc5b",
+        "name": "Clear Inbox",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          900,
+          320
+        ],
+        "parameters": {
+          "method": "DELETE",
+          "url": "=http://renderer:8000/inbox/{{ $json.chat_id }}",
+          "options": {}
+        }
+      },
+      {
+        "id": "272ebe53-7ae1-5581-87b8-6b69a46ebb31",
+        "name": "Send Cleared",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          1120,
+          320
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "=http://tg-proxy:8080/sendMessage",
+          "options": {},
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, text: 'Cleared. Send the material for the next Reel.', reply_markup: { keyboard: [[{ text: 'Матеріал готовий' }, { text: 'Монтувати' }], [{ text: 'Назад' }]], resize_keyboard: true, is_persistent: true } }) }}"
+        }
+      },
+      {
+        "id": "74a008f2-cad3-5af5-a31b-9becdf796143",
+        "name": "List Outputs",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          900,
+          480
+        ],
+        "parameters": {
+          "method": "GET",
+          "url": "=http://renderer:8000/outputs",
+          "options": {}
+        }
+      },
+      {
+        "id": "fb7ba357-5129-5f8f-8d34-d40828e6e47e",
+        "name": "Send Videos",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          1120,
+          480
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "=http://tg-proxy:8080/sendMessage",
+          "options": {},
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, text: $json.outputs.length ? 'Videos on the server:' : 'No videos on the server.', reply_markup: { inline_keyboard: $json.outputs.map((o) => [{ text: 'Send ' + o.job_id + ' (' + o.size_mb + ' MB)', callback_data: 's:' + o.job_id }, { text: 'Delete ' + o.job_id, callback_data: 'd:' + o.job_id }]) } }) }}"
+        }
+      },
+      {
+        "id": "60255c2e-fb48-5fb6-87f2-f9309ccf9444",
+        "name": "Send Stored Video",
+        "type": "n8n-nodes-base.telegram",
+        "typeVersion": 1.2,
+        "position": [
+          900,
+          1660
+        ],
+        "parameters": {
+          "operation": "sendVideo",
+          "chatId": "={{ $('Parse').first().json.chat_id }}",
+          "file": "=file:///data/output/{{ $json.arg }}.mp4",
+          "additionalFields": {}
+        },
+        "credentials": {
+          "telegramApi": {
+            "id": "reelsTelegram0001",
+            "name": "Telegram local"
+          }
+        }
+      },
+      {
+        "id": "5bad6b5b-c689-56e7-bd5e-c547d9be21d3",
+        "name": "Delete Output",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          900,
+          1820
+        ],
+        "parameters": {
+          "method": "DELETE",
+          "url": "=http://renderer:8000/outputs/{{ $json.arg }}",
+          "options": {}
+        }
+      },
+      {
+        "id": "d73c8e0a-0f61-5daf-8e11-71beffd789f3",
+        "name": "Send Deleted",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          1120,
+          1820
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "=http://tg-proxy:8080/sendMessage",
+          "options": {},
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, text: 'Deleted video ' + $('Parse').first().json.arg + '.', reply_markup: { keyboard: [[{ text: 'Матеріал готовий' }, { text: 'Монтувати' }], [{ text: 'Назад' }]], resize_keyboard: true, is_persistent: true } }) }}"
+        }
+      },
+      {
+        "id": "bc4795db-5bbc-5ba9-bc9e-72e16b4152fd",
+        "name": "Create Job",
+        "type": "n8n-nodes-base.postgres",
+        "typeVersion": 2.6,
+        "position": [
+          900,
+          700
+        ],
+        "parameters": {
+          "operation": "executeQuery",
+          "query": "INSERT INTO reels.jobs (chat_id, template, status, attempts) VALUES ($1, $2, 'rendering', 1) RETURNING id",
+          "options": {
+            "queryReplacement": "={{ [$('Parse').first().json.chat_id, $('Parse').first().json.arg] }}"
+          }
+        },
+        "credentials": {
+          "postgres": {
+            "id": "reelsPostgres0001",
+            "name": "Reels Postgres"
+          }
+        }
+      },
+      {
+        "id": "2ce6b167-b663-552e-be95-03953d003ae6",
+        "name": "Move Files",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          1120,
+          700
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "=http://renderer:8000/jobs",
+          "options": {},
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({ job_id: $json.id, chat_id: $('Parse').first().json.chat_id }) }}"
+        },
+        "onError": "continueErrorOutput"
+      },
+      {
+        "id": "27870471-9565-5883-8ea1-273b4e2d5797",
+        "name": "Is AI",
+        "type": "n8n-nodes-base.switch",
+        "typeVersion": 3.2,
+        "position": [
+          1230,
+          700
+        ],
+        "parameters": {
+          "mode": "expression",
+          "numberOutputs": 3,
+          "output": "={{ ({ ai: 1, post: 2 })[$('Parse').first().json.arg] ?? 0 }}"
+        }
+      },
+      {
+        "id": "1f2f30da-568d-5434-9540-5506a5f47d50",
+        "name": "Prepare Post",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          1340,
+          540
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "=http://renderer:8000/posts/{{ $json.job_id }}/prepare",
+          "options": {}
+        },
+        "onError": "continueErrorOutput"
+      },
+      {
+        "id": "b3d194e9-2e64-5862-af10-102e8218baf5",
+        "name": "Render",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          1340,
+          700
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "=http://renderer:8000/render",
+          "options": {
+            "timeout": 1800000
+          },
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({ job_id: $json.job_id, template: $('Parse').first().json.arg }) }}"
+        },
+        "onError": "continueErrorOutput"
+      },
+      {
+        "id": "f92f6bdd-8cc1-5e3b-ac14-c0e94896c015",
+        "name": "Mark Failed",
+        "type": "n8n-nodes-base.postgres",
+        "typeVersion": 2.6,
+        "position": [
+          1560,
+          900
+        ],
+        "parameters": {
+          "operation": "executeQuery",
+          "query": "UPDATE reels.jobs SET status = 'failed' WHERE id = $1",
+          "options": {
+            "queryReplacement": "={{ [['tpl', 'go', 'postgo'].includes($('Parse').first().json.kind) ? $('Create Job').first().json.id : 0] }}"
+          }
+        },
+        "credentials": {
+          "postgres": {
+            "id": "reelsPostgres0001",
+            "name": "Reels Postgres"
+          }
+        }
+      },
+      {
+        "id": "911d283d-add4-5023-9445-39cca947ba61",
+        "name": "Send Failed",
+        "type": "n8n-nodes-base.telegram",
+        "typeVersion": 1.2,
+        "position": [
+          1560,
+          1060
+        ],
+        "parameters": {
+          "operation": "sendMessage",
+          "chatId": "={{ $('Parse').first().json.chat_id }}",
+          "text": "={{ ('Failed: ' + String($json.error?.message ?? $json.error ?? 'unknown error').slice(0, 500)).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}",
+          "additionalFields": {
+            "appendAttribution": false,
+            "parse_mode": "HTML"
+          }
+        },
+        "credentials": {
+          "telegramApi": {
+            "id": "reelsTelegram0001",
+            "name": "Telegram local"
+          }
+        }
+      },
+      {
+        "id": "2f711940-521c-580b-813f-94cccd4fc249",
+        "name": "Next Attempt",
+        "type": "n8n-nodes-base.postgres",
+        "typeVersion": 2.6,
+        "position": [
+          900,
+          1180
+        ],
+        "parameters": {
+          "operation": "executeQuery",
+          "query": "UPDATE reels.jobs SET attempts = attempts + 1 WHERE id = $1 AND chat_id = $2 AND status = 'pending' AND attempts < 3 RETURNING id AS job_id",
+          "options": {
+            "queryReplacement": "={{ [$json.arg, $json.chat_id] }}"
+          }
+        },
+        "credentials": {
+          "postgres": {
+            "id": "reelsPostgres0001",
+            "name": "Reels Postgres"
+          }
+        }
+      },
+      {
+        "id": "70c835ca-77eb-560b-91cf-3f1bb6836a01",
+        "name": "Has Job",
+        "type": "n8n-nodes-base.switch",
+        "typeVersion": 3.2,
+        "position": [
+          1120,
+          1180
+        ],
+        "parameters": {
+          "mode": "expression",
+          "numberOutputs": 2,
+          "output": "={{ $json.job_id ? 0 : 1 }}"
+        }
+      },
+      {
+        "id": "8e73fa43-54dd-5b99-b479-163ab4ed9cd7",
+        "name": "Send Limit",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          1340,
+          1220
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "=http://tg-proxy:8080/sendMessage",
+          "options": {},
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, text: 'Caption regeneration limit reached (3).', reply_markup: { keyboard: [[{ text: 'Матеріал готовий' }, { text: 'Монтувати' }], [{ text: 'Назад' }]], resize_keyboard: true, is_persistent: true } }) }}"
+        }
+      },
+      {
+        "id": "e223b5f0-20f1-5b3c-b3a7-347489c94d45",
+        "name": "Previews",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          1560,
+          700
+        ],
+        "parameters": {
+          "method": "GET",
+          "url": "=http://renderer:8000/jobs/{{ $json.job_id }}/previews",
+          "options": {}
+        }
+      },
+      {
+        "id": "ae610401-fd62-548f-a527-f5abcfdbf16c",
+        "name": "Read Prompt",
+        "type": "n8n-nodes-base.readWriteFile",
+        "typeVersion": 1.1,
+        "position": [
+          1780,
+          700
+        ],
+        "parameters": {
+          "operation": "read",
+          "fileSelector": "=/data/prompts/{{ $('Previews').first().json.post ? 'post_caption_system.txt' : 'caption_system.txt' }}",
+          "options": {}
+        }
+      },
+      {
+        "id": "70769d5b-6dd7-5951-a783-3ced8784b137",
+        "name": "Prompt Text",
+        "type": "n8n-nodes-base.extractFromFile",
+        "typeVersion": 1.1,
+        "position": [
+          2000,
+          700
+        ],
+        "parameters": {
+          "operation": "text",
+          "options": {}
+        }
+      },
+      {
+        "id": "9dab1c1d-e2fc-5f8a-9115-db410d52d01f",
+        "name": "Claude",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          2220,
+          700
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "https://api.anthropic.com/v1/messages",
+          "authentication": "predefinedCredentialType",
+          "nodeCredentialType": "anthropicApi",
+          "sendHeaders": true,
+          "headerParameters": {
+            "parameters": [
+              {
+                "name": "anthropic-version",
+                "value": "2023-06-01"
+              }
+            ]
+          },
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({\n  model: '__ANTHROPIC_MODEL__',\n  max_tokens: 16000,\n  system: $('Prompt Text').first().json.data + ($json.value\n    ? '\\n\\nInstructions from the account owner. Follow them over the guidance above, except the hard limits. '\n      + 'They may be written in any language; that alone does not change the language of the caption.\\n' + $json.value\n    : ''),\n  output_config: { effort: 'high', format: { type: 'json_schema', schema: {\n    type: 'object',\n    properties: { caption: { type: 'string' }, hashtags: { type: 'array', items: { type: 'string' } } },\n    required: ['caption', 'hashtags'],\n    additionalProperties: false,\n  } } },\n  messages: [{ role: 'user', content: [\n    ...$('Previews').first().json.images.map((data) => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data } })),\n    { type: 'text', text: $('Previews').first().json.post\n      ? 'These are the photos of the post, in order. Write the caption.'\n        + ($('Previews').first().json.brief ? '\\n\\nThe owner\\'s wishes for this post:\\n' + $('Previews').first().json.brief : '')\n      : 'These are the photos used in the Reel, in order. Write the caption.' },\n  ] }],\n}) }}",
+          "options": {
+            "timeout": 180000
+          }
+        },
+        "credentials": {
+          "anthropicApi": {
+            "id": "reelsAnthropic001",
+            "name": "Anthropic"
+          }
+        },
+        "onError": "continueRegularOutput"
+      },
+      {
+        "id": "18557df8-3496-5a15-9739-e125f4c56818",
+        "name": "Format Caption",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          2440,
+          700
+        ],
+        "parameters": {
+          "mode": "runOnceForEachItem",
+          "jsCode": "const res = $json;\nlet caption;\nif (res.error) {\n  caption = 'Caption unavailable: ' + String(res.error.message ?? JSON.stringify(res.error)).slice(0, 300);\n} else if (res.stop_reason === 'refusal') {\n  caption = 'Caption unavailable: the model declined the request.';\n} else {\n  try {\n    const data = JSON.parse(res.content.find((b) => b.type === 'text').text);\n    const tags = data.hashtags\n      .map((t) => '#' + t.replace(/^#+/, '').replace(/\\s+/g, ''))\n      .filter((t) => t.length > 1)\n      .slice(0, 15)\n      .join(' ');\n    caption = (data.caption.slice(0, 2200 - tags.length - 2) + '\\n\\n' + tags).trim();\n  } catch (e) {\n    caption = 'Caption unavailable: unexpected model response (' + res.stop_reason + ').';\n  }\n}\nreturn { json: { job_id: $('Previews').first().json.job_id, caption } };"
+        }
+      },
+      {
+        "id": "f43fd449-0a98-579f-b40e-d6adaa45ba97",
+        "name": "Save Caption",
+        "type": "n8n-nodes-base.postgres",
+        "typeVersion": 2.6,
+        "position": [
+          2660,
+          700
+        ],
+        "parameters": {
+          "operation": "executeQuery",
+          "query": "UPDATE reels.jobs SET caption = $1, status = 'pending' WHERE id = $2 RETURNING id AS job_id, caption, attempts",
+          "options": {
+            "queryReplacement": "={{ [$json.caption, $json.job_id] }}"
+          }
+        },
+        "credentials": {
+          "postgres": {
+            "id": "reelsPostgres0001",
+            "name": "Reels Postgres"
+          }
+        }
+      },
+      {
+        "id": "d168b2b4-9d6f-59b3-b6a4-b36a5e2057e2",
+        "name": "Is Regeneration",
+        "type": "n8n-nodes-base.switch",
+        "typeVersion": 3.2,
+        "position": [
+          2880,
+          700
+        ],
+        "parameters": {
+          "mode": "expression",
+          "numberOutputs": 4,
+          "output": "={{ ($('Previews').first().json.post ? 2 : 0) + ($('Parse').first().json.kind === 'r' ? 1 : 0) }}"
+        }
+      },
+      {
+        "id": "6ecbcfc8-b80b-51e6-8ac3-145c1ad4ad73",
+        "name": "Send Video",
+        "type": "n8n-nodes-base.telegram",
+        "typeVersion": 1.2,
+        "position": [
+          3100,
+          600
+        ],
+        "parameters": {
+          "operation": "sendVideo",
+          "chatId": "={{ $('Parse').first().json.chat_id }}",
+          "file": "=file:///data/output/{{ $('Save Caption').first().json.job_id }}.mp4",
+          "additionalFields": {}
+        },
+        "credentials": {
+          "telegramApi": {
+            "id": "reelsTelegram0001",
+            "name": "Telegram local"
+          }
+        }
+      },
+      {
+        "id": "deefc28d-2d06-5d1c-b439-e7e8138b220a",
+        "name": "Send Caption",
+        "type": "n8n-nodes-base.telegram",
+        "typeVersion": 1.2,
+        "position": [
+          3320,
+          600
+        ],
+        "parameters": {
+          "operation": "sendMessage",
+          "chatId": "={{ $('Parse').first().json.chat_id }}",
+          "text": "={{ $('Save Caption').first().json.caption.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}",
+          "additionalFields": {
+            "appendAttribution": false,
+            "parse_mode": "HTML"
+          },
+          "replyMarkup": "inlineKeyboard",
+          "inlineKeyboard": {
+            "rows": [
+              {
+                "row": {
+                  "buttons": [
+                    {
+                      "text": "Approve",
+                      "additionalFields": {
+                        "callback_data": "=a:{{ $('Save Caption').first().json.job_id }}"
+                      }
+                    },
+                    {
+                      "text": "Reject",
+                      "additionalFields": {
+                        "callback_data": "=x:{{ $('Save Caption').first().json.job_id }}"
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "row": {
+                  "buttons": [
+                    {
+                      "text": "Regenerate caption",
+                      "additionalFields": {
+                        "callback_data": "=r:{{ $('Save Caption').first().json.job_id }}"
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "row": {
+                  "buttons": [
+                    {
+                      "text": "Next variant",
+                      "additionalFields": {
+                        "callback_data": "=n:{{ $('Save Caption').first().json.job_id }}"
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "row": {
+                  "buttons": [
+                    {
+                      "text": "Music",
+                      "additionalFields": {
+                        "callback_data": "=m:{{ $('Save Caption').first().json.job_id }}"
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        "credentials": {
+          "telegramApi": {
+            "id": "reelsTelegram0001",
+            "name": "Telegram local"
+          }
+        }
+      },
+      {
+        "id": "572a330d-227a-5560-af55-9478b58019ab",
+        "name": "Edit Caption",
+        "type": "n8n-nodes-base.telegram",
+        "typeVersion": 1.2,
+        "position": [
+          3100,
+          800
+        ],
+        "parameters": {
+          "operation": "editMessageText",
+          "chatId": "={{ $('Parse').first().json.chat_id }}",
+          "messageId": "={{ $('Parse').first().json.message_id }}",
+          "text": "={{ $('Save Caption').first().json.caption }}",
+          "additionalFields": {},
+          "replyMarkup": "inlineKeyboard",
+          "inlineKeyboard": {
+            "rows": [
+              {
+                "row": {
+                  "buttons": [
+                    {
+                      "text": "Approve",
+                      "additionalFields": {
+                        "callback_data": "=a:{{ $('Save Caption').first().json.job_id }}"
+                      }
+                    },
+                    {
+                      "text": "Reject",
+                      "additionalFields": {
+                        "callback_data": "=x:{{ $('Save Caption').first().json.job_id }}"
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "row": {
+                  "buttons": [
+                    {
+                      "text": "Regenerate caption",
+                      "additionalFields": {
+                        "callback_data": "=r:{{ $('Save Caption').first().json.job_id }}"
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "row": {
+                  "buttons": [
+                    {
+                      "text": "Next variant",
+                      "additionalFields": {
+                        "callback_data": "=n:{{ $('Save Caption').first().json.job_id }}"
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "row": {
+                  "buttons": [
+                    {
+                      "text": "Music",
+                      "additionalFields": {
+                        "callback_data": "=m:{{ $('Save Caption').first().json.job_id }}"
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        "credentials": {
+          "telegramApi": {
+            "id": "reelsTelegram0001",
+            "name": "Telegram local"
+          }
+        }
+      },
+      {
+        "id": "0e83e7ab-a78e-56d2-b5d6-8c1e6c0c0124",
+        "name": "Caption Instructions",
+        "type": "n8n-nodes-base.postgres",
+        "typeVersion": 2.6,
+        "position": [
+          2110,
+          860
+        ],
+        "parameters": {
+          "operation": "executeQuery",
+          "query": "SELECT (SELECT value FROM reels.settings WHERE key = $1) AS value",
+          "options": {
+            "queryReplacement": "={{ [$('Previews').first().json.post ? 'post_caption_instructions' : 'caption_instructions'] }}"
+          }
+        },
+        "credentials": {
+          "postgres": {
+            "id": "reelsPostgres0001",
+            "name": "Reels Postgres"
+          }
+        }
+      },
+      {
+        "id": "841734f5-44e9-553e-81f0-f5d01bde47c3",
+        "name": "Send Album",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          3100,
+          440
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "=http://tg-proxy:8080/{{ $('Previews').first().json.items.length > 1 ? 'sendMediaGroup' : 'sendPhoto' }}",
+          "options": {},
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify($('Previews').first().json.items.length > 1 ? { chat_id: $('Parse').first().json.chat_id, media: $('Previews').first().json.items.map((i) => ({ type: 'photo', media: 'file://' + i.path })) } : { chat_id: $('Parse').first().json.chat_id, photo: 'file://' + $('Previews').first().json.items[0].path }) }}"
+        }
+      },
+      {
+        "id": "e19c5f7f-f537-5697-8ea1-0bf1af5b0fa2",
+        "name": "Send Post Caption",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          3320,
+          440
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "=http://tg-proxy:8080/sendMessage",
+          "options": {},
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, text: $('Save Caption').first().json.caption, reply_markup: { inline_keyboard: [...($('Previews').first().json.items).filter((i) => i.choices).map((i) => ['crop', 'white', 'blur'].map((f) => ({ text: (i.fit === f ? '• ' : '') + i.n + ': ' + ({ crop: 'Crop', white: 'White', blur: 'Blur' })[f], callback_data: 'f:' + String($('Save Caption').first().json.job_id) + '-' + i.n + '-' + f + '-' + ([].concat($('Send Album').first().json.result).map((m) => m.message_id))[i.n - 1] }))), [{ text: 'Publish', callback_data: 'a:' + String($('Save Caption').first().json.job_id) }, { text: 'Reject', callback_data: 'x:' + String($('Save Caption').first().json.job_id) }], [{ text: 'Regenerate caption', callback_data: 'r:' + String($('Save Caption').first().json.job_id) }]] } }) }}"
+        }
+      },
+      {
+        "id": "f5e3008f-8ec5-555d-ba3a-74cd3daa4211",
+        "name": "Edit Post Caption",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          3100,
+          960
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "=http://tg-proxy:8080/editMessageText",
+          "options": {},
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, message_id: $('Parse').first().json.message_id, text: $('Save Caption').first().json.caption, reply_markup: $('Parse').first().json.markup }) }}"
+        }
+      },
+      {
+        "id": "9ccde8cd-b8a3-5788-bfac-bce49cf3b00e",
+        "name": "Fit Job",
+        "type": "n8n-nodes-base.postgres",
+        "typeVersion": 2.6,
+        "position": [
+          900,
+          3400
+        ],
+        "parameters": {
+          "operation": "executeQuery",
+          "query": "SELECT id AS job_id FROM reels.jobs WHERE id = $1 AND chat_id = $2 AND status = 'pending' AND template = 'post'",
+          "options": {
+            "queryReplacement": "={{ [$('Parse').first().json.arg.split('-')[0], $('Parse').first().json.chat_id] }}"
+          }
+        },
+        "credentials": {
+          "postgres": {
+            "id": "reelsPostgres0001",
+            "name": "Reels Postgres"
+          }
+        }
+      },
+      {
+        "id": "a10110ba-8f06-56fd-9748-df5c63533027",
+        "name": "Has Fit Job",
+        "type": "n8n-nodes-base.switch",
+        "typeVersion": 3.2,
+        "position": [
+          1120,
+          3400
+        ],
+        "parameters": {
+          "mode": "expression",
+          "numberOutputs": 2,
+          "output": "={{ $json.job_id ? 0 : 1 }}"
+        }
+      },
+      {
+        "id": "7e9788e9-ea42-51ae-99f4-2541d3c26171",
+        "name": "Refit Photo",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          1340,
+          3400
+        ],
+        "parameters": {
+          "method": "PUT",
+          "url": "=http://renderer:8000/posts/{{ $json.job_id }}/photos/{{ $('Parse').first().json.arg.split('-')[1] }}",
+          "options": {},
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({ fit: $('Parse').first().json.arg.split('-')[2] }) }}"
+        },
+        "onError": "continueErrorOutput"
+      },
+      {
+        "id": "b08aaf36-a47d-574a-8587-ec6b5d465c59",
+        "name": "Edit Photo",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          1560,
+          3400
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "=http://tg-proxy:8080/editMessageMedia",
+          "options": {},
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, message_id: Number($('Parse').first().json.arg.split('-')[3]), media: { type: 'photo', media: 'file://' + $('Refit Photo').first().json.items[$('Parse').first().json.arg.split('-')[1] - 1].path } }) }}"
+        }
+      },
+      {
+        "id": "e0e3157f-e970-538a-a6f4-9b66e38a9aa6",
+        "name": "Edit Fit Keyboard",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          1780,
+          3400
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "=http://tg-proxy:8080/editMessageReplyMarkup",
+          "options": {},
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, message_id: $('Parse').first().json.message_id, reply_markup: { inline_keyboard: $('Parse').first().json.markup.inline_keyboard.map((row) => row.map((b) => { const m = /^f:\\d+-(\\d+)-([a-z]+)-\\d+$/.exec(b.callback_data ?? ''); return m && m[1] === $('Parse').first().json.arg.split('-')[1] ? { ...b, text: (m[2] === $('Parse').first().json.arg.split('-')[2] ? '• ' : '') + m[1] + ': ' + ({ crop: 'Crop', white: 'White', blur: 'Blur' })[m[2]] } : b; })) } }) }}"
+        }
+      },
+      {
+        "id": "d2f0e478-45fc-55f2-ac3b-16d6f722f69d",
+        "name": "Send Not Pending",
+        "type": "n8n-nodes-base.telegram",
+        "typeVersion": 1.2,
+        "position": [
+          1340,
+          3560
+        ],
+        "parameters": {
+          "operation": "sendMessage",
+          "chatId": "={{ $('Parse').first().json.chat_id }}",
+          "text": "={{ 'This is already published or rejected.' }}",
+          "additionalFields": {
+            "appendAttribution": false
+          }
+        },
+        "credentials": {
+          "telegramApi": {
+            "id": "reelsTelegram0001",
+            "name": "Telegram local"
+          }
+        }
+      },
+      {
+        "id": "b800b23a-7577-594a-856c-ebf3895db0ed",
+        "name": "Music Job",
+        "type": "n8n-nodes-base.postgres",
+        "typeVersion": 2.6,
+        "position": [
+          900,
+          3720
+        ],
+        "parameters": {
+          "operation": "executeQuery",
+          "query": "SELECT id AS job_id FROM reels.jobs WHERE id = $1 AND chat_id = $2 AND status = 'pending' AND template <> 'post'",
+          "options": {
+            "queryReplacement": "={{ [$('Parse').first().json.arg.split('-')[0], $('Parse').first().json.chat_id] }}"
+          }
+        },
+        "credentials": {
+          "postgres": {
+            "id": "reelsPostgres0001",
+            "name": "Reels Postgres"
+          }
+        }
+      },
+      {
+        "id": "0922cc99-fa28-5eff-8ba2-dcae874f6dff",
+        "name": "Has Music Job",
+        "type": "n8n-nodes-base.switch",
+        "typeVersion": 3.2,
+        "position": [
+          1120,
+          3720
+        ],
+        "parameters": {
+          "mode": "expression",
+          "numberOutputs": 3,
+          "output": "={{ !$json.job_id ? 2 : $('Parse').first().json.kind === 'u' ? 1 : 0 }}"
+        }
+      },
+      {
+        "id": "7da4eb02-9348-5979-a6e7-a6ce1c577d6b",
+        "name": "Search Audio",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          1340,
+          3640
+        ],
+        "parameters": {
+          "method": "GET",
+          "url": "=http://renderer:8000/jobs/{{ $json.job_id }}/audio{{ $('Parse').first().json.kind === 'music' ? '?q=' + encodeURIComponent($('Parse').first().json.text) : '' }}",
+          "options": {}
+        },
+        "onError": "continueErrorOutput"
+      },
+      {
+        "id": "17ca19e7-1a0b-5890-a90d-16c3a4c0d900",
+        "name": "Send Music List",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          1560,
+          3640
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "=http://tg-proxy:8080/sendMessage",
+          "options": {},
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, text: 'Music for Reel ' + $('Search Audio').first().json.job_id + '. Now: ' + ($('Search Audio').first().json.selected ? $('Search Audio').first().json.selected.title + ' — ' + $('Search Audio').first().json.selected.artist : 'its own sound') + ($('Search Audio').first().json.tracks.length ? '' : '\\nNothing found.') + '\\nTap a track, or reply to this message with a name to search.', reply_markup: { inline_keyboard: [...($('Search Audio').first().json.tracks.map((t) => [{ text: (($('Search Audio').first().json.selected?.id === t.id ? '• ' : '') + t.title + ' — ' + t.artist + ' (' + Math.floor(t.duration_ms / 60000) + ':' + String(Math.floor(t.duration_ms / 1000) % 60).padStart(2, '0') + ')').slice(0, 64), callback_data: 'u:' + $('Search Audio').first().json.job_id + '-' + t.id }])), [{ text: ($('Search Audio').first().json.selected ? '' : '• ') + 'Own sound', callback_data: 'u:' + $('Search Audio').first().json.job_id + '-0' }]] } }) }}"
+        }
+      },
+      {
+        "id": "966575fe-93af-5f9b-876c-9ca016c51be4",
+        "name": "Choose Audio",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          1340,
+          3800
+        ],
+        "parameters": {
+          "method": "PUT",
+          "url": "=http://renderer:8000/jobs/{{ $json.job_id }}/audio",
+          "options": {},
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({ audio_id: $('Parse').first().json.arg.split('-')[1] === '0' ? null : $('Parse').first().json.arg.split('-')[1] }) }}"
+        },
+        "onError": "continueErrorOutput"
+      },
+      {
+        "id": "2c9383fb-b14c-555e-ac68-a82bae12450d",
+        "name": "Edit Music List",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          1560,
+          3800
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "=http://tg-proxy:8080/editMessageText",
+          "options": {},
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, message_id: $('Parse').first().json.message_id, text: 'Music for Reel ' + $('Choose Audio').first().json.job_id + '. Now: ' + ($('Choose Audio').first().json.selected ? $('Choose Audio').first().json.selected.title + ' — ' + $('Choose Audio').first().json.selected.artist : 'its own sound') + (true ? '' : '\\nNothing found.') + '\\nTap a track, or reply to this message with a name to search.', reply_markup: { inline_keyboard: $('Parse').first().json.markup.inline_keyboard.map((row) => row.map((b) => ({ ...b, text: (b.callback_data === $('Parse').first().json.query_data ? '• ' : '') + b.text.replace(/^• /, '') }))) } }) }}"
+        }
+      },
+      {
+        "id": "27f356db-5035-5bc4-9ed2-9587318817b2",
+        "name": "Variant Job",
+        "type": "n8n-nodes-base.postgres",
+        "typeVersion": 2.6,
+        "position": [
+          900,
+          1980
+        ],
+        "parameters": {
+          "operation": "executeQuery",
+          "query": "SELECT id AS job_id, template FROM reels.jobs WHERE id = $1 AND chat_id = $2 AND status = 'pending'",
+          "options": {
+            "queryReplacement": "={{ [$json.arg, $json.chat_id] }}"
+          }
+        },
+        "credentials": {
+          "postgres": {
+            "id": "reelsPostgres0001",
+            "name": "Reels Postgres"
+          }
+        }
+      },
+      {
+        "id": "3086c2b0-bc7f-54bd-80a9-8ea62b5f5b40",
+        "name": "Has Variant",
+        "type": "n8n-nodes-base.switch",
+        "typeVersion": 3.2,
+        "position": [
+          1120,
+          1980
+        ],
+        "parameters": {
+          "mode": "expression",
+          "numberOutputs": 2,
+          "output": "={{ $json.job_id ? 0 : 1 }}"
+        }
+      },
+      {
+        "id": "3760b35c-4f5c-5958-932e-12ee84553842",
+        "name": "Next Template",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          1340,
+          1980
+        ],
+        "parameters": {
+          "method": "GET",
+          "url": "=http://renderer:8000/jobs/{{ $json.job_id }}/templates/next?after={{ $json.template }}",
+          "options": {}
+        },
+        "onError": "continueErrorOutput"
+      },
+      {
+        "id": "7fb97877-2c36-5567-8f53-46e36dc7223d",
+        "name": "Set Variant",
+        "type": "n8n-nodes-base.postgres",
+        "typeVersion": 2.6,
+        "position": [
+          1560,
+          1980
+        ],
+        "parameters": {
+          "operation": "executeQuery",
+          "query": "UPDATE reels.jobs SET template = $1 WHERE id = $2 RETURNING id AS job_id, template, caption",
+          "options": {
+            "queryReplacement": "={{ [$json.template, $('Parse').first().json.arg] }}"
+          }
+        },
+        "credentials": {
+          "postgres": {
+            "id": "reelsPostgres0001",
+            "name": "Reels Postgres"
+          }
+        }
+      },
+      {
+        "id": "1d3cc123-f2c1-5e3e-8363-4dc1879efab4",
+        "name": "Render Variant",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          1780,
+          1980
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "=http://renderer:8000/render",
+          "options": {
+            "timeout": 1800000
+          },
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({ job_id: $json.job_id, template: $json.template }) }}"
+        },
+        "onError": "continueErrorOutput"
+      },
+      {
+        "id": "236ec7aa-c851-5fe1-b554-d812825cb42e",
+        "name": "Send Variant Video",
+        "type": "n8n-nodes-base.telegram",
+        "typeVersion": 1.2,
+        "position": [
+          2000,
+          1980
+        ],
+        "parameters": {
+          "operation": "sendVideo",
+          "chatId": "={{ $('Parse').first().json.chat_id }}",
+          "file": "=file:///data/output/{{ $('Set Variant').first().json.job_id }}.mp4",
+          "additionalFields": {}
+        },
+        "credentials": {
+          "telegramApi": {
+            "id": "reelsTelegram0001",
+            "name": "Telegram local"
+          }
+        }
+      },
+      {
+        "id": "fdd3a5aa-f902-5431-a714-d410a49583cf",
+        "name": "Send Variant Caption",
+        "type": "n8n-nodes-base.telegram",
+        "typeVersion": 1.2,
+        "position": [
+          2220,
+          1980
+        ],
+        "parameters": {
+          "operation": "sendMessage",
+          "chatId": "={{ $('Parse').first().json.chat_id }}",
+          "text": "={{ $('Set Variant').first().json.caption.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}",
+          "additionalFields": {
+            "appendAttribution": false,
+            "parse_mode": "HTML"
+          },
+          "replyMarkup": "inlineKeyboard",
+          "inlineKeyboard": {
+            "rows": [
+              {
+                "row": {
+                  "buttons": [
+                    {
+                      "text": "Approve",
+                      "additionalFields": {
+                        "callback_data": "=a:{{ $('Set Variant').first().json.job_id }}"
+                      }
+                    },
+                    {
+                      "text": "Reject",
+                      "additionalFields": {
+                        "callback_data": "=x:{{ $('Set Variant').first().json.job_id }}"
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "row": {
+                  "buttons": [
+                    {
+                      "text": "Regenerate caption",
+                      "additionalFields": {
+                        "callback_data": "=r:{{ $('Set Variant').first().json.job_id }}"
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "row": {
+                  "buttons": [
+                    {
+                      "text": "Next variant",
+                      "additionalFields": {
+                        "callback_data": "=n:{{ $('Set Variant').first().json.job_id }}"
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "row": {
+                  "buttons": [
+                    {
+                      "text": "Music",
+                      "additionalFields": {
+                        "callback_data": "=m:{{ $('Set Variant').first().json.job_id }}"
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        "credentials": {
+          "telegramApi": {
+            "id": "reelsTelegram0001",
+            "name": "Telegram local"
+          }
+        }
+      },
+      {
+        "id": "82afee5d-8add-5661-b83d-cba498361445",
+        "name": "Is AI Variant",
+        "type": "n8n-nodes-base.switch",
+        "typeVersion": 3.2,
+        "position": [
+          1670,
+          1980
+        ],
+        "parameters": {
+          "mode": "expression",
+          "numberOutputs": 2,
+          "output": "={{ $json.template === 'ai' ? 1 : 0 }}"
+        }
+      },
+      {
+        "id": "c43cf847-f986-5081-a6c7-d39a794bbb3a",
+        "name": "Style",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          1340,
+          2040
+        ],
+        "parameters": {
+          "method": "GET",
+          "url": "=http://renderer:8000/jobs/{{ $json.job_id }}/style",
+          "options": {}
+        },
+        "onError": "continueErrorOutput"
+      },
+      {
+        "id": "dc476f22-7314-52f9-8e34-df6e76da8aed",
+        "name": "Needs Style",
+        "type": "n8n-nodes-base.switch",
+        "typeVersion": 3.2,
+        "position": [
+          1450,
+          2040
+        ],
+        "parameters": {
+          "mode": "expression",
+          "numberOutputs": 2,
+          "output": "={{ $json.needed ? 1 : 0 }}"
+        }
+      },
+      {
+        "id": "8ed2ec95-b7fa-50eb-89af-ba74fba46f20",
+        "name": "Read Style Prompt",
+        "type": "n8n-nodes-base.readWriteFile",
+        "typeVersion": 1.1,
+        "position": [
+          1560,
+          2040
+        ],
+        "parameters": {
+          "operation": "read",
+          "fileSelector": "/data/prompts/style_system.txt",
+          "options": {}
+        }
+      },
+      {
+        "id": "afdba2ee-2dc6-5b27-a857-d33dd692f76e",
+        "name": "Style Prompt Text",
+        "type": "n8n-nodes-base.extractFromFile",
+        "typeVersion": 1.1,
+        "position": [
+          1780,
+          2040
+        ],
+        "parameters": {
+          "operation": "text",
+          "options": {}
+        }
+      },
+      {
+        "id": "a8295216-7f84-5f4e-b1ca-5688768e4d8e",
+        "name": "Claude Style",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          2000,
+          2040
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "https://api.anthropic.com/v1/messages",
+          "authentication": "predefinedCredentialType",
+          "nodeCredentialType": "anthropicApi",
+          "sendHeaders": true,
+          "headerParameters": {
+            "parameters": [
+              {
+                "name": "anthropic-version",
+                "value": "2023-06-01"
+              }
+            ]
+          },
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({\n  model: '__ANTHROPIC_MODEL__',\n  max_tokens: 16000,\n  thinking: { type: 'adaptive' },\n  system: $json.data,\n  output_config: { effort: 'high', format: { type: 'json_schema', schema: {\n    type: 'object',\n    properties: {\n      idea: { type: 'string' },\n      pacing: { type: 'string' },\n      transitions: { type: 'array', items: {\n        type: 'object',\n        properties: { time: { type: 'number' }, looks_like: { type: 'string' } },\n        required: ['time', 'looks_like'],\n        additionalProperties: false,\n      } },\n      not_reproducible: { type: 'string' },\n    },\n    required: ['idea', 'pacing', 'transitions', 'not_reproducible'],\n    additionalProperties: false,\n  } } },\n  messages: [{ role: 'user', content: [\n    { type: 'text', text: 'Frame sheets of the reference Reel:' },\n    ...$('Style').first().json.sheets.map((data) => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data } })),\n    { type: 'text', text: 'Hard cuts at (seconds): ' + ($('Style').first().json.cuts.join(', ') || 'none found')\n      + '\\nOwner\\'s brief: ' + ($('Style').first().json.brief ?? 'none') },\n  ] }],\n}) }}",
+          "options": {
+            "timeout": 300000
+          }
+        },
+        "credentials": {
+          "anthropicApi": {
+            "id": "reelsAnthropic001",
+            "name": "Anthropic"
+          }
+        },
+        "onError": "continueErrorOutput"
+      },
+      {
+        "id": "aa37bccf-72b9-56c3-ad35-62bfcd1dade4",
+        "name": "Save Style",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          2220,
+          2040
+        ],
+        "parameters": {
+          "method": "PUT",
+          "url": "=http://renderer:8000/jobs/{{ $('Style').first().json.job_id }}/style",
+          "options": {},
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify(JSON.parse($json.content.find((b) => b.type === 'text').text)) }}"
+        },
+        "onError": "continueErrorOutput"
+      },
+      {
+        "id": "2ac4b6b2-ef62-5441-8b1d-6613bc031a39",
+        "name": "Beats",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          1340,
+          2200
+        ],
+        "parameters": {
+          "method": "GET",
+          "url": "=http://renderer:8000/jobs/{{ $json.job_id }}/beats",
+          "options": {}
+        },
+        "onError": "continueErrorOutput"
+      },
+      {
+        "id": "f96b5c78-e8c3-5f2e-b04d-0b2c8019be82",
+        "name": "Montage Previews",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          1560,
+          2200
+        ],
+        "parameters": {
+          "method": "GET",
+          "url": "=http://renderer:8000/jobs/{{ $json.job_id }}/material",
+          "options": {}
+        }
+      },
+      {
+        "id": "cc96a33d-bf62-5139-bbb6-46e3fffa90b9",
+        "name": "Read Montage Prompt",
+        "type": "n8n-nodes-base.readWriteFile",
+        "typeVersion": 1.1,
+        "position": [
+          1780,
+          2200
+        ],
+        "parameters": {
+          "operation": "read",
+          "fileSelector": "/data/prompts/montage_system.txt",
+          "options": {}
+        }
+      },
+      {
+        "id": "c18e752c-a915-52fc-9dfe-c72a1cf7ebe2",
+        "name": "Montage Prompt Text",
+        "type": "n8n-nodes-base.extractFromFile",
+        "typeVersion": 1.1,
+        "position": [
+          2000,
+          2200
+        ],
+        "parameters": {
+          "operation": "text",
+          "options": {}
+        }
+      },
+      {
+        "id": "b9a34d3f-dc56-5403-ab03-4683ef3c92d1",
+        "name": "Claude Montage",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          2220,
+          2200
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "https://api.anthropic.com/v1/messages",
+          "authentication": "predefinedCredentialType",
+          "nodeCredentialType": "anthropicApi",
+          "sendHeaders": true,
+          "headerParameters": {
+            "parameters": [
+              {
+                "name": "anthropic-version",
+                "value": "2023-06-01"
+              }
+            ]
+          },
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({\n  model: '__ANTHROPIC_MODEL__',\n  max_tokens: 16000,\n  thinking: { type: 'adaptive' },\n  system: $('Montage Prompt Text').first().json.data + ($('Montage Instructions').first().json.value\n    ? '\\n\\nInstructions from the account owner for every Reel. Follow them over the guidance above, '\n      + 'except the hard rules on timing and overlap.\\n' + $('Montage Instructions').first().json.value\n    : ''),\n  output_config: { effort: 'high', format: { type: 'json_schema', schema: {\n    type: 'object',\n    properties: {\n      idea: { type: 'string' },\n      first: { type: 'object', properties: {\n        item: { type: 'integer' },\n        clip_start: { type: 'number' },\n        frame: {\n          type: 'object',\n          properties: {\n            zoom: { type: 'number' }, x: { type: 'number' }, y: { type: 'number' },\n            move: { type: 'string', enum: ['hold', 'in', 'out'] },\n          },\n          required: ['zoom', 'x', 'y', 'move'],\n          additionalProperties: false,\n        },\n      }, required: ['item', 'clip_start', 'frame'], additionalProperties: false },\n      switches: { type: 'array', items: {\n        type: 'object',\n        properties: {\n          time: { type: 'number' },\n          base: { type: 'string', enum: ['none', 'cut', 'fade', 'slide', 'wipe', 'reveal', 'flash', 'blur', 'zoom', 'circle', 'whip', 'flip', 'split', 'slider'] },\n          overlays: { type: 'array', items: { type: 'string', enum: ['leak', 'glitch', 'punch', 'shake'] } },\n          ...{\n        item: { type: 'integer' },\n        clip_start: { type: 'number' },\n        frame: {\n          type: 'object',\n          properties: {\n            zoom: { type: 'number' }, x: { type: 'number' }, y: { type: 'number' },\n            move: { type: 'string', enum: ['hold', 'in', 'out'] },\n          },\n          required: ['zoom', 'x', 'y', 'move'],\n          additionalProperties: false,\n        },\n      },\n        },\n        required: ['time', 'base', 'overlays', ...['item', 'clip_start', 'frame']],\n        additionalProperties: false,\n      } },\n      texts: { type: 'array', items: {\n        type: 'object',\n        properties: {\n          text: { type: 'string' }, start: { type: 'number' }, end: { type: 'number' },\n          position: { type: 'string', enum: ['top', 'middle', 'bottom'] },\n          size: { type: 'string', enum: ['small', 'medium', 'large'] },\n        },\n        required: ['text', 'start', 'end', 'position', 'size'],\n        additionalProperties: false,\n      } },\n    },\n    required: ['idea', 'first', 'switches', 'texts'],\n    additionalProperties: false,\n  } } },\n  messages: [{ role: 'user', content: [\n    ...$('Montage Previews').first().json.items.flatMap((it) => [\n      { type: 'text', text: it.kind === 'photo' ? 'Item ' + it.item + ': photo'\n        : 'Item ' + it.item + ': clip, ' + it.seconds + ' s; frames ' + (1 / it.sheet_fps).toFixed(2)\n          + ' s apart, left to right, then top to bottom, from its start' },\n      { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: it.image } },\n    ]),\n    { type: 'text', text: 'Sound analysis:\\n' + JSON.stringify($('Beats').first().json) },\n    \n  ] }],\n}) }}",
+          "options": {
+            "timeout": 300000
+          }
+        },
+        "credentials": {
+          "anthropicApi": {
+            "id": "reelsAnthropic001",
+            "name": "Anthropic"
+          }
+        },
+        "onError": "continueErrorOutput"
+      },
+      {
+        "id": "b6691b79-67c3-50e6-b74d-a6b63529a25a",
+        "name": "Render AI",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          2440,
+          2200
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "=http://renderer:8000/render",
+          "options": {
+            "timeout": 1800000
+          },
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({ job_id: $('Beats').first().json.job_id, template: 'ai', montage: JSON.parse($json.content.find((b) => b.type === 'text').text) }) }}"
+        },
+        "onError": "continueErrorOutput"
+      },
+      {
+        "id": "a5bc0a45-0b40-5045-affc-0f69543c4fee",
+        "name": "Fix Montage",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          2660,
+          2400
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "https://api.anthropic.com/v1/messages",
+          "authentication": "predefinedCredentialType",
+          "nodeCredentialType": "anthropicApi",
+          "sendHeaders": true,
+          "headerParameters": {
+            "parameters": [
+              {
+                "name": "anthropic-version",
+                "value": "2023-06-01"
+              }
+            ]
+          },
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({\n  model: '__ANTHROPIC_MODEL__',\n  max_tokens: 16000,\n  thinking: { type: 'adaptive' },\n  system: $('Montage Prompt Text').first().json.data + ($('Montage Instructions').first().json.value\n    ? '\\n\\nInstructions from the account owner for every Reel. Follow them over the guidance above, '\n      + 'except the hard rules on timing and overlap.\\n' + $('Montage Instructions').first().json.value\n    : ''),\n  output_config: { effort: 'high', format: { type: 'json_schema', schema: {\n    type: 'object',\n    properties: {\n      idea: { type: 'string' },\n      first: { type: 'object', properties: {\n        item: { type: 'integer' },\n        clip_start: { type: 'number' },\n        frame: {\n          type: 'object',\n          properties: {\n            zoom: { type: 'number' }, x: { type: 'number' }, y: { type: 'number' },\n            move: { type: 'string', enum: ['hold', 'in', 'out'] },\n          },\n          required: ['zoom', 'x', 'y', 'move'],\n          additionalProperties: false,\n        },\n      }, required: ['item', 'clip_start', 'frame'], additionalProperties: false },\n      switches: { type: 'array', items: {\n        type: 'object',\n        properties: {\n          time: { type: 'number' },\n          base: { type: 'string', enum: ['none', 'cut', 'fade', 'slide', 'wipe', 'reveal', 'flash', 'blur', 'zoom', 'circle', 'whip', 'flip', 'split', 'slider'] },\n          overlays: { type: 'array', items: { type: 'string', enum: ['leak', 'glitch', 'punch', 'shake'] } },\n          ...{\n        item: { type: 'integer' },\n        clip_start: { type: 'number' },\n        frame: {\n          type: 'object',\n          properties: {\n            zoom: { type: 'number' }, x: { type: 'number' }, y: { type: 'number' },\n            move: { type: 'string', enum: ['hold', 'in', 'out'] },\n          },\n          required: ['zoom', 'x', 'y', 'move'],\n          additionalProperties: false,\n        },\n      },\n        },\n        required: ['time', 'base', 'overlays', ...['item', 'clip_start', 'frame']],\n        additionalProperties: false,\n      } },\n      texts: { type: 'array', items: {\n        type: 'object',\n        properties: {\n          text: { type: 'string' }, start: { type: 'number' }, end: { type: 'number' },\n          position: { type: 'string', enum: ['top', 'middle', 'bottom'] },\n          size: { type: 'string', enum: ['small', 'medium', 'large'] },\n        },\n        required: ['text', 'start', 'end', 'position', 'size'],\n        additionalProperties: false,\n      } },\n    },\n    required: ['idea', 'first', 'switches', 'texts'],\n    additionalProperties: false,\n  } } },\n  messages: [{ role: 'user', content: [\n    ...$('Montage Previews').first().json.items.flatMap((it) => [\n      { type: 'text', text: it.kind === 'photo' ? 'Item ' + it.item + ': photo'\n        : 'Item ' + it.item + ': clip, ' + it.seconds + ' s; frames ' + (1 / it.sheet_fps).toFixed(2)\n          + ' s apart, left to right, then top to bottom, from its start' },\n      { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: it.image } },\n    ]),\n    { type: 'text', text: 'Sound analysis:\\n' + JSON.stringify($('Beats').first().json) },\n    { type: 'text', text: 'Your montage was ' + $('Claude Montage').first().json.content.find((b) => b.type === 'text').text + ' and the renderer rejected it: ' + JSON.stringify($json.error).slice(0, 1000) + '. Return a corrected montage.' },\n  ] }],\n}) }}",
+          "options": {
+            "timeout": 300000
+          }
+        },
+        "credentials": {
+          "anthropicApi": {
+            "id": "reelsAnthropic001",
+            "name": "Anthropic"
+          }
+        },
+        "onError": "continueErrorOutput"
+      },
+      {
+        "id": "28ca4926-6163-5775-8b48-c0dc7a3a555d",
+        "name": "Render AI Fix",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          2880,
+          2400
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "=http://renderer:8000/render",
+          "options": {
+            "timeout": 1800000
+          },
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({ job_id: $('Beats').first().json.job_id, template: 'ai', montage: JSON.parse($json.content.find((b) => b.type === 'text').text) }) }}"
+        },
+        "onError": "continueErrorOutput"
+      },
+      {
+        "id": "adc00ea1-53e8-5bfa-aae9-0fada2134f2f",
+        "name": "After AI",
+        "type": "n8n-nodes-base.switch",
+        "typeVersion": 3.2,
+        "position": [
+          3100,
+          2200
+        ],
+        "parameters": {
+          "mode": "expression",
+          "numberOutputs": 2,
+          "output": "={{ $('Parse').first().json.kind === 'n' ? 1 : 0 }}"
+        }
+      },
+      {
+        "id": "262cdb0f-b980-5ec8-9d7e-a3df1858064d",
+        "name": "Montage Instructions",
+        "type": "n8n-nodes-base.postgres",
+        "typeVersion": 2.6,
+        "position": [
+          2110,
+          2360
+        ],
+        "parameters": {
+          "operation": "executeQuery",
+          "query": "SELECT (SELECT value FROM reels.settings WHERE key = 'montage_instructions') AS value",
+          "options": {
+            "queryReplacement": "={{ [] }}"
+          }
+        },
+        "credentials": {
+          "postgres": {
+            "id": "reelsPostgres0001",
+            "name": "Reels Postgres"
+          }
+        }
+      },
+      {
+        "id": "ff7ab3d1-cddd-5628-bbc7-31036d4fe8fd",
+        "name": "Get Instructions",
+        "type": "n8n-nodes-base.postgres",
+        "typeVersion": 2.6,
+        "position": [
+          900,
+          2600
+        ],
+        "parameters": {
+          "operation": "executeQuery",
+          "query": "SELECT (SELECT value FROM reels.settings WHERE key = 'caption_instructions') AS caption, (SELECT value FROM reels.settings WHERE key = 'montage_instructions') AS montage, (SELECT value FROM reels.settings WHERE key = 'post_caption_instructions') AS post",
+          "options": {
+            "queryReplacement": "={{ [] }}"
+          }
+        },
+        "credentials": {
+          "postgres": {
+            "id": "reelsPostgres0001",
+            "name": "Reels Postgres"
+          }
+        }
+      },
+      {
+        "id": "6b90a710-3120-5084-9c8f-3df92181964b",
+        "name": "Send Prompt Menu",
+        "type": "n8n-nodes-base.telegram",
+        "typeVersion": 1.2,
+        "position": [
+          1120,
+          2600
+        ],
+        "parameters": {
+          "operation": "sendMessage",
+          "chatId": "={{ $('Parse').first().json.chat_id }}",
+          "text": "={{ 'Your instructions for captions and hashtags:\\n' + ($json.caption ?? '(none)') + '\\n\\nYour instructions for the montage:\\n' + ($json.montage ?? '(none)') + '\\n\\nYour instructions for post captions and hashtags:\\n' + ($json.post ?? '(none)') }}",
+          "additionalFields": {
+            "appendAttribution": false
+          },
+          "replyMarkup": "inlineKeyboard",
+          "inlineKeyboard": {
+            "rows": [
+              {
+                "row": {
+                  "buttons": [
+                    {
+                      "text": "Edit captions",
+                      "additionalFields": {
+                        "callback_data": "p:cedit"
+                      }
+                    },
+                    {
+                      "text": "Clear captions",
+                      "additionalFields": {
+                        "callback_data": "p:cclear"
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "row": {
+                  "buttons": [
+                    {
+                      "text": "Edit montage",
+                      "additionalFields": {
+                        "callback_data": "p:medit"
+                      }
+                    },
+                    {
+                      "text": "Clear montage",
+                      "additionalFields": {
+                        "callback_data": "p:mclear"
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "row": {
+                  "buttons": [
+                    {
+                      "text": "Edit post captions",
+                      "additionalFields": {
+                        "callback_data": "p:pedit"
+                      }
+                    },
+                    {
+                      "text": "Clear post captions",
+                      "additionalFields": {
+                        "callback_data": "p:pclear"
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        "credentials": {
+          "telegramApi": {
+            "id": "reelsTelegram0001",
+            "name": "Telegram local"
+          }
+        }
+      },
+      {
+        "id": "6eb88439-12c3-5198-b27b-9380301030fd",
+        "name": "Prompt Action",
+        "type": "n8n-nodes-base.switch",
+        "typeVersion": 3.2,
+        "position": [
+          900,
+          2760
+        ],
+        "parameters": {
+          "mode": "expression",
+          "numberOutputs": 2,
+          "output": "={{ $json.arg.endsWith('edit') ? 0 : 1 }}"
+        }
+      },
+      {
+        "id": "64c36cdc-92b0-56a0-a143-c67353490840",
+        "name": "Send Edit Request",
+        "type": "n8n-nodes-base.telegram",
+        "typeVersion": 1.2,
+        "position": [
+          1120,
+          2760
+        ],
+        "parameters": {
+          "operation": "sendMessage",
+          "chatId": "={{ $('Parse').first().json.chat_id }}",
+          "text": "={{ ({ cedit: 'Reply to this message with your instructions for captions and hashtags', medit: 'Reply to this message with your instructions for the montage', pedit: 'Reply to this message with your instructions for post captions and hashtags' })[$('Parse').first().json.arg] + ' (any language, up to 1500 characters). They replace your current instructions.' }}",
+          "replyMarkup": "forceReply",
+          "forceReply": {
+            "force_reply": true
+          },
+          "additionalFields": {
+            "appendAttribution": false
+          }
+        },
+        "credentials": {
+          "telegramApi": {
+            "id": "reelsTelegram0001",
+            "name": "Telegram local"
+          }
+        }
+      },
+      {
+        "id": "5db79ae6-834a-500d-9fb0-5179a5c116b1",
+        "name": "Clear Instructions",
+        "type": "n8n-nodes-base.postgres",
+        "typeVersion": 2.6,
+        "position": [
+          1120,
+          2920
+        ],
+        "parameters": {
+          "operation": "executeQuery",
+          "query": "WITH cleared AS (DELETE FROM reels.settings WHERE key = $1) SELECT 1 AS done",
+          "options": {
+            "queryReplacement": "={{ [({ cclear: 'caption_instructions', mclear: 'montage_instructions', pclear: 'post_caption_instructions' })[$('Parse').first().json.arg]] }}"
+          }
+        },
+        "credentials": {
+          "postgres": {
+            "id": "reelsPostgres0001",
+            "name": "Reels Postgres"
+          }
+        }
+      },
+      {
+        "id": "0026b11c-e8d9-5951-b0f5-1b06c634a9a3",
+        "name": "Edit Cleared",
+        "type": "n8n-nodes-base.telegram",
+        "typeVersion": 1.2,
+        "position": [
+          1340,
+          2920
+        ],
+        "parameters": {
+          "operation": "editMessageText",
+          "chatId": "={{ $('Parse').first().json.chat_id }}",
+          "messageId": "={{ $('Parse').first().json.message_id }}",
+          "text": "={{ 'Instructions cleared. ' + ({ cclear: 'Captions', mclear: 'Montages', pclear: 'Post captions' })[$('Parse').first().json.arg] + ' use the default prompt.' }}",
+          "additionalFields": {}
+        },
+        "credentials": {
+          "telegramApi": {
+            "id": "reelsTelegram0001",
+            "name": "Telegram local"
+          }
+        }
+      },
+      {
+        "id": "0886368e-bd20-53d2-ab70-efca6ce84a4e",
+        "name": "Instructions Fit",
+        "type": "n8n-nodes-base.switch",
+        "typeVersion": 3.2,
+        "position": [
+          900,
+          3080
+        ],
+        "parameters": {
+          "mode": "expression",
+          "numberOutputs": 2,
+          "output": "={{ $json.text.length <= 1500 ? 0 : 1 }}"
+        }
+      },
+      {
+        "id": "b7564cf1-fecc-5647-8696-bbc077e8c962",
+        "name": "Save Instructions",
+        "type": "n8n-nodes-base.postgres",
+        "typeVersion": 2.6,
+        "position": [
+          1120,
+          3080
+        ],
+        "parameters": {
+          "operation": "executeQuery",
+          "query": "INSERT INTO reels.settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value RETURNING value",
+          "options": {
+            "queryReplacement": "={{ [$('Parse').first().json.key, $('Parse').first().json.text] }}"
+          }
+        },
+        "credentials": {
+          "postgres": {
+            "id": "reelsPostgres0001",
+            "name": "Reels Postgres"
+          }
+        }
+      },
+      {
+        "id": "bde26f2a-888b-5e75-bf44-4f0aafca3996",
+        "name": "Send Saved",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          1340,
+          3080
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "=http://tg-proxy:8080/sendMessage",
+          "options": {},
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, text: $('Parse').first().json.key === 'montage_instructions' ? 'Saved. New montages and their Next variants follow these instructions.' : 'Saved. New captions follow these instructions; Regenerate caption applies them to one you already have.', reply_markup: { keyboard: [[{ text: 'Матеріал готовий' }, { text: 'Монтувати' }], [{ text: 'Назад' }]], resize_keyboard: true, is_persistent: true } }) }}"
+        }
+      },
+      {
+        "id": "2839e249-2629-5d47-9dac-bc71f50fe08e",
+        "name": "Send Too Long",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          1120,
+          3240
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "=http://tg-proxy:8080/sendMessage",
+          "options": {},
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, text: 'Too long: ' + $('Parse').first().json.text.length + ' characters, the limit is 1500. Nothing was saved.', reply_markup: { keyboard: [[{ text: 'Матеріал готовий' }, { text: 'Монтувати' }], [{ text: 'Назад' }]], resize_keyboard: true, is_persistent: true } }) }}"
+        }
+      },
+      {
+        "id": "c4943e48-2a99-5651-8717-97037a9077a2",
+        "name": "Decide",
+        "type": "n8n-nodes-base.postgres",
+        "typeVersion": 2.6,
+        "position": [
+          900,
+          1340
+        ],
+        "parameters": {
+          "operation": "executeQuery",
+          "query": "UPDATE reels.jobs SET status = $1 WHERE id = $2 AND chat_id = $3 AND status = 'pending' RETURNING id AS job_id, status, caption, template",
+          "options": {
+            "queryReplacement": "={{ [$json.kind === 'a' ? 'approved' : 'rejected', $json.arg, $json.chat_id] }}"
+          }
+        },
+        "credentials": {
+          "postgres": {
+            "id": "reelsPostgres0001",
+            "name": "Reels Postgres"
+          }
+        }
+      },
+      {
+        "id": "59e42e3f-d090-5cd6-bd60-eff2b57203d4",
+        "name": "Decision",
+        "type": "n8n-nodes-base.switch",
+        "typeVersion": 3.2,
+        "position": [
+          1120,
+          1340
+        ],
+        "parameters": {
+          "mode": "expression",
+          "numberOutputs": 4,
+          "output": "={{ $json.status === 'rejected' ? 1 : $json.status !== 'approved' ? 2 : $json.template === 'post' ? 3 : 0 }}"
+        }
+      },
+      {
+        "id": "3494a6e3-e8a3-515d-9e32-a140040e2993",
+        "name": "Edit Decision",
+        "type": "n8n-nodes-base.telegram",
+        "typeVersion": 1.2,
+        "position": [
+          1560,
+          1340
+        ],
+        "parameters": {
+          "operation": "editMessageText",
+          "chatId": "={{ $('Parse').first().json.chat_id }}",
+          "messageId": "={{ $('Parse').first().json.message_id }}",
+          "text": "={{ $('Decide').first().json.caption + '\\n\\nrejected' }}",
+          "additionalFields": {}
+        },
+        "credentials": {
+          "telegramApi": {
+            "id": "reelsTelegram0001",
+            "name": "Telegram local"
+          }
+        }
+      },
+      {
+        "id": "5c8d11d2-3003-5a2e-ab6d-0182f30de2ca",
+        "name": "Caption Ready",
+        "type": "n8n-nodes-base.switch",
+        "typeVersion": 3.2,
+        "position": [
+          1340,
+          1500
+        ],
+        "parameters": {
+          "mode": "expression",
+          "numberOutputs": 2,
+          "output": "={{ $('Decide').first().json.caption && !$('Decide').first().json.caption.startsWith('Caption unavailable') ? 0 : 1 }}"
+        }
+      },
+      {
+        "id": "2709e95d-81fe-54a4-b382-002ded5c400f",
+        "name": "Publish",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          1560,
+          1500
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "=http://renderer:8000/jobs/{{ $('Decide').first().json.job_id }}/publish",
+          "options": {
+            "timeout": 600000
+          },
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({ caption: $('Decide').first().json.caption }) }}"
+        },
+        "onError": "continueErrorOutput"
+      },
+      {
+        "id": "8b5fae86-efc1-5e55-8273-5b9fa882734d",
+        "name": "Edit Published",
+        "type": "n8n-nodes-base.telegram",
+        "typeVersion": 1.2,
+        "position": [
+          1780,
+          1420
+        ],
+        "parameters": {
+          "operation": "editMessageText",
+          "chatId": "={{ $('Parse').first().json.chat_id }}",
+          "messageId": "={{ $('Parse').first().json.message_id }}",
+          "text": "={{ $('Decide').first().json.caption + '\\n\\nPublished: ' + $json.permalink }}",
+          "additionalFields": {}
+        },
+        "credentials": {
+          "telegramApi": {
+            "id": "reelsTelegram0001",
+            "name": "Telegram local"
+          }
+        }
+      },
+      {
+        "id": "32cc970b-90d2-5711-be8b-5a0c16cf3c68",
+        "name": "Unapprove",
+        "type": "n8n-nodes-base.postgres",
+        "typeVersion": 2.6,
+        "position": [
+          1780,
+          1580
+        ],
+        "parameters": {
+          "operation": "executeQuery",
+          "query": "UPDATE reels.jobs SET status = 'pending' WHERE id = $1 AND status = 'approved' RETURNING id AS job_id",
+          "options": {
+            "queryReplacement": "={{ [$('Decide').first().json.job_id] }}"
+          }
+        },
+        "credentials": {
+          "postgres": {
+            "id": "reelsPostgres0001",
+            "name": "Reels Postgres"
+          }
+        }
+      },
+      {
+        "id": "9a103bc1-a8a3-5e89-8810-3e71ef03e370",
+        "name": "Send Publish Failed",
+        "type": "n8n-nodes-base.telegram",
+        "typeVersion": 1.2,
+        "position": [
+          2000,
+          1580
+        ],
+        "parameters": {
+          "operation": "sendMessage",
+          "chatId": "={{ $('Parse').first().json.chat_id }}",
+          "text": "={{ ('Publishing failed: ' + String($('Publish').first().json.error?.message ?? 'unknown error').slice(0, 500)).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') + '\\nPress Publish to try again.' }}",
+          "additionalFields": {
+            "appendAttribution": false,
+            "parse_mode": "HTML"
+          }
+        },
+        "credentials": {
+          "telegramApi": {
+            "id": "reelsTelegram0001",
+            "name": "Telegram local"
+          }
+        }
+      },
+      {
+        "id": "488ec1ed-aee5-54d6-b73f-5b9507c350b3",
+        "name": "Unapprove Caption",
+        "type": "n8n-nodes-base.postgres",
+        "typeVersion": 2.6,
+        "position": [
+          1560,
+          1660
+        ],
+        "parameters": {
+          "operation": "executeQuery",
+          "query": "UPDATE reels.jobs SET status = 'pending' WHERE id = $1 AND status = 'approved' RETURNING id AS job_id",
+          "options": {
+            "queryReplacement": "={{ [$('Decide').first().json.job_id] }}"
+          }
+        },
+        "credentials": {
+          "postgres": {
+            "id": "reelsPostgres0001",
+            "name": "Reels Postgres"
+          }
+        }
+      },
+      {
+        "id": "eb5f654a-91fd-511b-b278-f364b9ab8692",
+        "name": "Send Caption First",
+        "type": "n8n-nodes-base.telegram",
+        "typeVersion": 1.2,
+        "position": [
+          1780,
+          1660
+        ],
+        "parameters": {
+          "operation": "sendMessage",
+          "chatId": "={{ $('Parse').first().json.chat_id }}",
+          "text": "={{ 'The caption is not ready: press Regenerate caption first.' }}",
+          "additionalFields": {
+            "appendAttribution": false
+          }
+        },
+        "credentials": {
+          "telegramApi": {
+            "id": "reelsTelegram0001",
+            "name": "Telegram local"
+          }
+        }
+      }
+    ],
+    "connections": {
+      "Telegram Trigger": {
+        "main": [
+          [
+            {
+              "node": "Allowed",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Allowed": {
+        "main": [
+          [
+            {
+              "node": "Parse",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Parse": {
+        "main": [
+          [
+            {
+              "node": "Route",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Route": {
+        "main": [
+          [
+            {
+              "node": "Get File",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Inbox Count",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Clear Inbox",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "List Outputs",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Answer Callback",
+              "type": "main",
+              "index": 0
+            },
+            {
+              "node": "Create Job",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Answer Callback",
+              "type": "main",
+              "index": 0
+            },
+            {
+              "node": "Next Attempt",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Answer Callback",
+              "type": "main",
+              "index": 0
+            },
+            {
+              "node": "Decide",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Answer Callback",
+              "type": "main",
+              "index": 0
+            },
+            {
+              "node": "Decide",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Answer Callback",
+              "type": "main",
+              "index": 0
+            },
+            {
+              "node": "Send Stored Video",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Answer Callback",
+              "type": "main",
+              "index": 0
+            },
+            {
+              "node": "Delete Output",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Answer Callback",
+              "type": "main",
+              "index": 0
+            },
+            {
+              "node": "Variant Job",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Get Instructions",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Answer Callback",
+              "type": "main",
+              "index": 0
+            },
+            {
+              "node": "Prompt Action",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Instructions Fit",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [],
+          [
+            {
+              "node": "Material Ready",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Save Brief",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Send Menu",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Send Help",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Send Post Help",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Send Menu",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Post Inbox",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Answer Callback",
+              "type": "main",
+              "index": 0
+            },
+            {
+              "node": "Fit Job",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Answer Callback",
+              "type": "main",
+              "index": 0
+            },
+            {
+              "node": "Music Job",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Answer Callback",
+              "type": "main",
+              "index": 0
+            },
+            {
+              "node": "Music Job",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Music Job",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Get File": {
+        "main": [
+          [
+            {
+              "node": "Save To Inbox",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Save To Inbox": {
+        "main": [
+          [
+            {
+              "node": "Is Material",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Send Not Accepted",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Is Material": {
+        "main": [
+          [],
+          [
+            {
+              "node": "Send Role",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Material Ready": {
+        "main": [
+          [
+            {
+              "node": "Send Ready",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Send Not Ready",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Save Brief": {
+        "main": [
+          [
+            {
+              "node": "Send Brief Saved",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Send Not Ready",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Post Inbox": {
+        "main": [
+          [
+            {
+              "node": "Can Post",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Can Post": {
+        "main": [
+          [
+            {
+              "node": "Send Cannot Post",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Send Preparing",
+              "type": "main",
+              "index": 0
+            },
+            {
+              "node": "Create Job",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Inbox Count": {
+        "main": [
+          [
+            {
+              "node": "Can Montage",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Can Montage": {
+        "main": [
+          [
+            {
+              "node": "Send Cannot Montage",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Send Montaging",
+              "type": "main",
+              "index": 0
+            },
+            {
+              "node": "Create Job",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Clear Inbox": {
+        "main": [
+          [
+            {
+              "node": "Send Cleared",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "List Outputs": {
+        "main": [
+          [
+            {
+              "node": "Send Videos",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Delete Output": {
+        "main": [
+          [
+            {
+              "node": "Send Deleted",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Create Job": {
+        "main": [
+          [
+            {
+              "node": "Move Files",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Move Files": {
+        "main": [
+          [
+            {
+              "node": "Is AI",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            },
+            {
+              "node": "Mark Failed",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Is AI": {
+        "main": [
+          [
+            {
+              "node": "Render",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Style",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Prepare Post",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Prepare Post": {
+        "main": [
+          [
+            {
+              "node": "Previews",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            },
+            {
+              "node": "Mark Failed",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Render": {
+        "main": [
+          [
+            {
+              "node": "Previews",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            },
+            {
+              "node": "Mark Failed",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Next Attempt": {
+        "main": [
+          [
+            {
+              "node": "Has Job",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Has Job": {
+        "main": [
+          [
+            {
+              "node": "Previews",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Send Limit",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Previews": {
+        "main": [
+          [
+            {
+              "node": "Read Prompt",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Read Prompt": {
+        "main": [
+          [
+            {
+              "node": "Prompt Text",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Prompt Text": {
+        "main": [
+          [
+            {
+              "node": "Caption Instructions",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Caption Instructions": {
+        "main": [
+          [
+            {
+              "node": "Claude",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Claude": {
+        "main": [
+          [
+            {
+              "node": "Format Caption",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Format Caption": {
+        "main": [
+          [
+            {
+              "node": "Save Caption",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Save Caption": {
+        "main": [
+          [
+            {
+              "node": "Is Regeneration",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Is Regeneration": {
+        "main": [
+          [
+            {
+              "node": "Send Video",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Edit Caption",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Send Album",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Edit Post Caption",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Send Video": {
+        "main": [
+          [
+            {
+              "node": "Send Caption",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Send Album": {
+        "main": [
+          [
+            {
+              "node": "Send Post Caption",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Fit Job": {
+        "main": [
+          [
+            {
+              "node": "Has Fit Job",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Has Fit Job": {
+        "main": [
+          [
+            {
+              "node": "Refit Photo",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Send Not Pending",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Refit Photo": {
+        "main": [
+          [
+            {
+              "node": "Edit Photo",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Edit Photo": {
+        "main": [
+          [
+            {
+              "node": "Edit Fit Keyboard",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Music Job": {
+        "main": [
+          [
+            {
+              "node": "Has Music Job",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Has Music Job": {
+        "main": [
+          [
+            {
+              "node": "Search Audio",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Choose Audio",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Send Not Pending",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Search Audio": {
+        "main": [
+          [
+            {
+              "node": "Send Music List",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Choose Audio": {
+        "main": [
+          [
+            {
+              "node": "Edit Music List",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Variant Job": {
+        "main": [
+          [
+            {
+              "node": "Has Variant",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Has Variant": {
+        "main": [
+          [
+            {
+              "node": "Next Template",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Next Template": {
+        "main": [
+          [
+            {
+              "node": "Set Variant",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Set Variant": {
+        "main": [
+          [
+            {
+              "node": "Is AI Variant",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Is AI Variant": {
+        "main": [
+          [
+            {
+              "node": "Render Variant",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Style",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Render Variant": {
+        "main": [
+          [
+            {
+              "node": "Send Variant Video",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Send Variant Video": {
+        "main": [
+          [
+            {
+              "node": "Send Variant Caption",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Style": {
+        "main": [
+          [
+            {
+              "node": "Needs Style",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            },
+            {
+              "node": "Mark Failed",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Needs Style": {
+        "main": [
+          [
+            {
+              "node": "Beats",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Read Style Prompt",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Read Style Prompt": {
+        "main": [
+          [
+            {
+              "node": "Style Prompt Text",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Style Prompt Text": {
+        "main": [
+          [
+            {
+              "node": "Claude Style",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Claude Style": {
+        "main": [
+          [
+            {
+              "node": "Save Style",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            },
+            {
+              "node": "Mark Failed",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Save Style": {
+        "main": [
+          [
+            {
+              "node": "Beats",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            },
+            {
+              "node": "Mark Failed",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Beats": {
+        "main": [
+          [
+            {
+              "node": "Montage Previews",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            },
+            {
+              "node": "Mark Failed",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Montage Previews": {
+        "main": [
+          [
+            {
+              "node": "Read Montage Prompt",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Read Montage Prompt": {
+        "main": [
+          [
+            {
+              "node": "Montage Prompt Text",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Montage Prompt Text": {
+        "main": [
+          [
+            {
+              "node": "Montage Instructions",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Montage Instructions": {
+        "main": [
+          [
+            {
+              "node": "Claude Montage",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Claude Montage": {
+        "main": [
+          [
+            {
+              "node": "Render AI",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            },
+            {
+              "node": "Mark Failed",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Render AI": {
+        "main": [
+          [
+            {
+              "node": "After AI",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Fix Montage",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Fix Montage": {
+        "main": [
+          [
+            {
+              "node": "Render AI Fix",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            },
+            {
+              "node": "Mark Failed",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Render AI Fix": {
+        "main": [
+          [
+            {
+              "node": "After AI",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            },
+            {
+              "node": "Mark Failed",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "After AI": {
+        "main": [
+          [
+            {
+              "node": "Previews",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Send Variant Video",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Get Instructions": {
+        "main": [
+          [
+            {
+              "node": "Send Prompt Menu",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Prompt Action": {
+        "main": [
+          [
+            {
+              "node": "Send Edit Request",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Clear Instructions",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Clear Instructions": {
+        "main": [
+          [
+            {
+              "node": "Edit Cleared",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Instructions Fit": {
+        "main": [
+          [
+            {
+              "node": "Save Instructions",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Send Too Long",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Save Instructions": {
+        "main": [
+          [
+            {
+              "node": "Send Saved",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Decide": {
+        "main": [
+          [
+            {
+              "node": "Decision",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Decision": {
+        "main": [
+          [
+            {
+              "node": "Caption Ready",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Edit Decision",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [],
+          [
+            {
+              "node": "Caption Ready",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Caption Ready": {
+        "main": [
+          [
+            {
+              "node": "Publish",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Unapprove Caption",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Publish": {
+        "main": [
+          [
+            {
+              "node": "Edit Published",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Unapprove",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Unapprove": {
+        "main": [
+          [
+            {
+              "node": "Send Publish Failed",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Unapprove Caption": {
+        "main": [
+          [
+            {
+              "node": "Send Caption First",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1",
+      "saveDataSuccessExecution": "none"
+    }
+  }
+]

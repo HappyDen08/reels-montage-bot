@@ -1,0 +1,8 @@
+width: 1080
+height: 1920
+fps: 30
+motion: static
+clip_fit: blur
+beat:
+  source: onsets
+  max_switches: 1

@@ -1,0 +1,9 @@
+width: 1080
+height: 1920
+fps: 30
+motion: static
+clip_fit: blur
+beat:
+  source: onsets
+  min_gap: 0.4
+  by_model: true

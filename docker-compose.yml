@@ -1,0 +1,126 @@
+x-n8n-env: &n8n-env
+  DB_TYPE: postgresdb
+  DB_POSTGRESDB_HOST: postgres
+  DB_POSTGRESDB_DATABASE: n8n
+  DB_POSTGRESDB_USER: n8n
+  DB_POSTGRESDB_PASSWORD: ${POSTGRES_PASSWORD:?}
+  N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:?}
+
+services:
+  telegram-bot-api:
+    image: aiogram/telegram-bot-api:10.5
+    environment:
+      TELEGRAM_API_ID: ${TELEGRAM_API_ID:?}
+      TELEGRAM_API_HASH: ${TELEGRAM_API_HASH:?}
+      TELEGRAM_LOCAL: "1"
+      TELEGRAM_WORK_DIR: /data/tg
+    volumes:
+      - tg-files:/data/tg
+      # rendered videos are sent by local path (file://), not uploaded through n8n
+      - ./data/output:/data/output:ro
+
+  # n8n's Telegram node cannot send a dynamic inline keyboard; n8n calls the Bot API
+  # through this proxy for those messages, so the token stays out of the workflow
+  tg-proxy:
+    image: nginxinc/nginx-unprivileged:1.30.6-alpine
+    depends_on:
+      - telegram-bot-api
+    environment:
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:?}
+    volumes:
+      - ./tg-proxy/default.conf.template:/etc/nginx/templates/default.conf.template:ro
+
+  postgres:
+    image: postgres:17.12-alpine
+    environment:
+      POSTGRES_USER: n8n
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      POSTGRES_DB: n8n
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+      - ./postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U n8n -d n8n"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  renderer:
+    build: ./renderer
+    depends_on:
+      - remotion
+    # gid of telegram-bot-api: its downloaded files are group-readable only
+    group_add:
+      - "101"
+    environment:
+      # empty until Instagram is set up; publishing then says what is missing
+      IG_USER_ID: ${IG_USER_ID:-}
+      IG_ACCESS_TOKEN: ${IG_ACCESS_TOKEN:-}
+      PUBLIC_MEDIA_URL: ${PUBLIC_MEDIA_URL:-}
+    volumes:
+      - ./data:/data
+      - tg-files:/data/tg:ro
+
+  # the one service meant to face the internet, behind the VPS's HTTPS proxy at PUBLIC_MEDIA_URL:
+  # Instagram fetches a post's photos from here while publishing; each lives only that long, under a random name
+  public-media:
+    image: nginxinc/nginx-unprivileged:1.30.6-alpine
+    ports:
+      - "127.0.0.1:8090:8080"
+    volumes:
+      - ./public-media/default.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./data/public:/data/public:ro
+
+  # draws the model's montages in a headless browser; the renderer sends it the planned shots
+  remotion:
+    build: ./remotion
+    volumes:
+      - ./data/jobs:/data/jobs:ro
+      - ./data/output:/data/output
+
+  n8n-init:
+    image: n8nio/n8n:2.49.8
+    depends_on:
+      postgres:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "/init/init.sh"]
+    environment:
+      <<: *n8n-env
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:?}
+      ALLOWED_TG_USER_IDS: ${ALLOWED_TG_USER_IDS:?}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY-}
+      ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:?}
+    volumes:
+      - n8n-data:/home/node/.n8n
+      - ./n8n:/init:ro
+
+  n8n:
+    image: n8nio/n8n:2.49.8
+    depends_on:
+      n8n-init:
+        condition: service_completed_successfully
+      tg-proxy:
+        condition: service_started
+      renderer:
+        condition: service_started
+    ports:
+      - "127.0.0.1:5678:5678"
+    environment:
+      <<: *n8n-env
+      WEBHOOK_URL: http://n8n:5678/
+      N8N_RESTRICT_FILE_ACCESS_TO: /data
+      N8N_DEFAULT_BINARY_DATA_MODE: filesystem
+      N8N_INSTANCE_OWNER_MANAGED_BY_ENV: "true"
+      N8N_INSTANCE_OWNER_EMAIL: ${N8N_OWNER_EMAIL:?}
+      N8N_INSTANCE_OWNER_PASSWORD_HASH: ${N8N_OWNER_PASSWORD_HASH:?}
+      N8N_INSTANCE_OWNER_FIRST_NAME: Owner
+      N8N_INSTANCE_OWNER_LAST_NAME: Owner
+    volumes:
+      - n8n-data:/home/node/.n8n
+      - ./data:/data
+
+volumes:
+  tg-files:
+  pg-data:
+  n8n-data:

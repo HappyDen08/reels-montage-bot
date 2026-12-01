@@ -1,0 +1,8 @@
+width: 1080
+height: 1920
+fps: 30
+motion: zoom_in
+clip_fit: blur
+beat:
+  source: onsets
+  min_gap: 0.5

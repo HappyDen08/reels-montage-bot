@@ -1,0 +1,10 @@
+width: 1080
+height: 1920
+fps: 30
+motion: static
+clip_fit: blur
+beat:
+  source: onsets
+  min_gap: 1.0
+  transition: punch+leak
+  transition_duration: 0.5

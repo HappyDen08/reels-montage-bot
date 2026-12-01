@@ -1,0 +1,9 @@
+width: 1080
+height: 1920
+fps: 30
+photo_duration: 3
+motion: zoom_in
+transition: fade
+transition_duration: 0.5
+clip_fit: blur
+music: null

@@ -1,0 +1,23 @@
+width: 1080
+height: 1920
+fps: 30
+photo_duration: 1
+motion: static
+transition: none
+transition_duration: 0.3
+clip_fit: blur
+music: null
+# photo 1 = before, photo 2 = after; shot lengths follow the beat of the reference reel
+sequence:
+  - {photo: 1, duration: 0.8}
+  - {photo: 2, duration: 1.2, transition: wipe, transition_duration: 0.5}
+  - {photo: 1, duration: 0.83}
+  - {photo: 2, duration: 0.29}
+  - {photo: 1, duration: 0.58}
+  - {photo: 2, duration: 0.21}
+  - {photo: 1, duration: 0.21}
+  - {photo: 2, duration: 0.1}
+  - {photo: 1, duration: 0.41}
+  - {photo: 2, duration: 0.95}
+  - {photo: 1, duration: 1.0}
+  - {photo: 2, duration: 2.6, transition: wipe, transition_duration: 0.6}
