@@ -102,13 +102,18 @@ def edit(name, text, pos, keyboard=None):
 
 
 def send_video(name, job_id, pos):
+    """Sends a fresh copy of the video; links into the send go to the returned node, which makes that copy."""
+    copy = name + " Copy"
+    http(copy, "POST", R + "/outputs/{{ " + job_id + " }}/copies", [pos[0] - 110, pos[1] + 80])
     params = {
         "operation": "sendVideo",
         "chatId": "={{ " + P + ".chat_id }}",
-        "file": "=file:///data/output/{{ " + job_id + " }}.mp4",
+        "file": "=file://{{ $('" + copy + "').first().json.path }}",
         "additionalFields": {},
     }
-    return node(name, "telegram", 1.2, params, pos, TG)
+    node(name, "telegram", 1.2, params, pos, TG)
+    link(copy, name)
+    return copy
 
 
 def button(text, data):
@@ -269,6 +274,7 @@ if (res.error) {
 return { json: { job_id: $('Previews').first().json.job_id, caption } };
 """.strip().replace("__UNAVAILABLE__", CAPTION_UNAVAILABLE)
 
+# on Regenerate the model sees the caption the owner turned down, or it writes nearly the same one again
 CLAUDE_BODY = """{
   model: '__ANTHROPIC_MODEL__',
   max_tokens: 16000,
@@ -284,10 +290,15 @@ CLAUDE_BODY = """{
   } } },
   messages: [{ role: 'user', content: [
     ...$('Previews').first().json.images.map((data) => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data } })),
-    { type: 'text', text: $('Previews').first().json.post
+    { type: 'text', text: ($('Previews').first().json.post
       ? 'These are the photos of the post, in order. Write the caption.'
         + ($('Previews').first().json.brief ? '\\n\\nThe owner\\'s wishes for this post:\\n' + $('Previews').first().json.brief : '')
-      : 'These are the photos used in the Reel, in order. Write the caption.' },
+      : 'These are the photos used in the Reel, in order. Write the caption.')
+      + ($('Parse').first().json.kind === 'r' && $('Next Attempt').first().json.caption
+        ? '\\n\\nThe owner asked for a new caption instead of this one:\\n' + $('Next Attempt').first().json.caption
+          + '\\n\\nWrite a clearly different caption: another hook, another angle and other words. Do not reuse its sentences, '
+          + 'and change at least half of the hashtags. Keep every @username the wishes ask for.'
+        : '') },
   ] }],
 }"""
 
@@ -521,8 +532,7 @@ send_list("Send Videos", "$json.outputs.length ? 'Videos on the server:' : 'No v
 link("Route", "List Outputs", KINDS.index("videos"))
 link("List Outputs", "Send Videos")
 
-send_video("Send Stored Video", "$json.arg", [900, 1660])
-link("Route", "Send Stored Video", KINDS.index("s"))
+link("Route", send_video("Send Stored Video", P + ".arg", [900, 1660]), KINDS.index("s"))
 http("Delete Output", "DELETE", R + "/outputs/{{ $json.arg }}", [900, 1820])
 send("Send Deleted", "'Deleted video ' + " + P + ".arg + '.'", [1120, 1820])
 link("Route", "Delete Output", KINDS.index("d"))
@@ -557,7 +567,7 @@ for failing in ("Move Files", "Render", "Prepare Post"):
 # --- r:<job_id>
 pg("Next Attempt",
    "UPDATE reels.jobs SET attempts = attempts + 1 WHERE id = $1 AND chat_id = $2 AND status = 'pending' "
-   "RETURNING id AS job_id",
+   "RETURNING id AS job_id, caption",
    "[$json.arg, $json.chat_id]", [900, 1180])
 switch("Has Job", "$json.job_id ? 0 : 1", 2, [1120, 1180])
 link("Route", "Next Attempt", KINDS.index("r"))
@@ -603,7 +613,7 @@ def keyboard(job):
     ]}
 
 
-send_video("Send Video", JOB + ".job_id", [3100, 600])
+SEND_VIDEO = send_video("Send Video", JOB + ".job_id", [3100, 600])
 send("Send Caption", JOB + ".caption" + ESC, [3320, 600], keyboard=keyboard(JOB), html=True)
 edit("Edit Caption", JOB + ".caption", [3100, 800], keyboard=keyboard(JOB))
 link("Render", "Previews")
@@ -618,7 +628,7 @@ link("Caption Instructions", "Claude")
 link("Claude", "Format Caption")
 link("Format Caption", "Save Caption")
 link("Save Caption", "Is Regeneration")
-link("Is Regeneration", "Send Video", 0)
+link("Is Regeneration", SEND_VIDEO, 0)
 link("Send Video", "Send Caption")
 link("Is Regeneration", "Edit Caption", 1)
 ITEMS = "$('Previews').first().json.items"
@@ -729,7 +739,7 @@ pg("Set Variant",
 http("Render Variant", "POST", R + "/render", [1780, 1980],
      body="{ job_id: $json.job_id, template: $json.template }", timeout=1800000, onError="continueErrorOutput")
 VARIANT = "$('Set Variant').first().json"
-send_video("Send Variant Video", VARIANT + ".job_id", [2000, 1980])
+SEND_VARIANT_VIDEO = send_video("Send Variant Video", VARIANT + ".job_id", [2000, 1980])
 send("Send Variant Caption", VARIANT + ".caption" + ESC, [2220, 1980], keyboard=keyboard(VARIANT), html=True)
 link("Route", "Variant Job", KINDS.index("n"))
 link("Variant Job", "Has Variant")
@@ -738,7 +748,7 @@ link("Next Template", "Set Variant")
 switch("Is AI Variant", "$json.template === 'ai' ? 1 : 0", 2, [1670, 1980])
 link("Set Variant", "Is AI Variant")
 link("Is AI Variant", "Render Variant", 0)
-link("Render Variant", "Send Variant Video")
+link("Render Variant", SEND_VARIANT_VIDEO)
 link("Send Variant Video", "Send Variant Caption")
 for failing in ("Next Template", "Render Variant"):
     link(failing, "Send Failed", 1)
@@ -817,7 +827,7 @@ link("Render AI", "Fix Montage", 1)
 link("Fix Montage", "Render AI Fix")
 link("Render AI Fix", "After AI")
 link("After AI", "Previews", 0)
-link("After AI", "Send Variant Video", 1)
+link("After AI", SEND_VARIANT_VIDEO, 1)
 for failing in ("Beats", "Claude Montage", "Fix Montage", "Render AI Fix"):
     link(failing, "Send Failed", 1)
     link(failing, "Mark Failed", 1)

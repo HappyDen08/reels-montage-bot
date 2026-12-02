@@ -584,6 +584,21 @@
         }
       },
       {
+        "id": "52a8b10d-f827-5968-ab08-098e8649bece",
+        "name": "Send Stored Video Copy",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          790,
+          1740
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "=http://renderer:8000/outputs/{{ $('Parse').first().json.arg }}/copies",
+          "options": {}
+        }
+      },
+      {
         "id": "60255c2e-fb48-5fb6-87f2-f9309ccf9444",
         "name": "Send Stored Video",
         "type": "n8n-nodes-base.telegram",
@@ -595,7 +610,7 @@
         "parameters": {
           "operation": "sendVideo",
           "chatId": "={{ $('Parse').first().json.chat_id }}",
-          "file": "=file:///data/output/{{ $json.arg }}.mp4",
+          "file": "=file://{{ $('Send Stored Video Copy').first().json.path }}",
           "additionalFields": {}
         },
         "credentials": {
@@ -791,7 +806,7 @@
         ],
         "parameters": {
           "operation": "executeQuery",
-          "query": "UPDATE reels.jobs SET attempts = attempts + 1 WHERE id = $1 AND chat_id = $2 AND status = 'pending' RETURNING id AS job_id",
+          "query": "UPDATE reels.jobs SET attempts = attempts + 1 WHERE id = $1 AND chat_id = $2 AND status = 'pending' RETURNING id AS job_id, caption",
           "options": {
             "queryReplacement": "={{ [$json.arg, $json.chat_id] }}"
           }
@@ -887,7 +902,7 @@
           },
           "sendBody": true,
           "specifyBody": "json",
-          "jsonBody": "={{ JSON.stringify({\n  model: '__ANTHROPIC_MODEL__',\n  max_tokens: 16000,\n  system: $('Prompt Text').first().json.data + ($json.value\n    ? '\\n\\nInstructions from the account owner. Follow them over the guidance above, except the hard limits. '\n      + 'They may be written in any language; that alone does not change the language of the caption.\\n' + $json.value\n    : ''),\n  output_config: { effort: 'high', format: { type: 'json_schema', schema: {\n    type: 'object',\n    properties: { caption: { type: 'string' }, hashtags: { type: 'array', items: { type: 'string' } } },\n    required: ['caption', 'hashtags'],\n    additionalProperties: false,\n  } } },\n  messages: [{ role: 'user', content: [\n    ...$('Previews').first().json.images.map((data) => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data } })),\n    { type: 'text', text: $('Previews').first().json.post\n      ? 'These are the photos of the post, in order. Write the caption.'\n        + ($('Previews').first().json.brief ? '\\n\\nThe owner\\'s wishes for this post:\\n' + $('Previews').first().json.brief : '')\n      : 'These are the photos used in the Reel, in order. Write the caption.' },\n  ] }],\n}) }}",
+          "jsonBody": "={{ JSON.stringify({\n  model: '__ANTHROPIC_MODEL__',\n  max_tokens: 16000,\n  system: $('Prompt Text').first().json.data + ($json.value\n    ? '\\n\\nInstructions from the account owner. Follow them over the guidance above, except the hard limits. '\n      + 'They may be written in any language; that alone does not change the language of the caption.\\n' + $json.value\n    : ''),\n  output_config: { effort: 'high', format: { type: 'json_schema', schema: {\n    type: 'object',\n    properties: { caption: { type: 'string' }, hashtags: { type: 'array', items: { type: 'string' } } },\n    required: ['caption', 'hashtags'],\n    additionalProperties: false,\n  } } },\n  messages: [{ role: 'user', content: [\n    ...$('Previews').first().json.images.map((data) => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data } })),\n    { type: 'text', text: ($('Previews').first().json.post\n      ? 'These are the photos of the post, in order. Write the caption.'\n        + ($('Previews').first().json.brief ? '\\n\\nThe owner\\'s wishes for this post:\\n' + $('Previews').first().json.brief : '')\n      : 'These are the photos used in the Reel, in order. Write the caption.')\n      + ($('Parse').first().json.kind === 'r' && $('Next Attempt').first().json.caption\n        ? '\\n\\nThe owner asked for a new caption instead of this one:\\n' + $('Next Attempt').first().json.caption\n          + '\\n\\nWrite a clearly different caption: another hook, another angle and other words. Do not reuse its sentences, '\n          + 'and change at least half of the hashtags. Keep every @username the wishes ask for.'\n        : '') },\n  ] }],\n}) }}",
           "options": {
             "timeout": 180000
           }
@@ -953,6 +968,21 @@
         }
       },
       {
+        "id": "b6baa58b-3385-5b8d-9878-f550c9603b90",
+        "name": "Send Video Copy",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          2990,
+          680
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "=http://renderer:8000/outputs/{{ $('Save Caption').first().json.job_id }}/copies",
+          "options": {}
+        }
+      },
+      {
         "id": "6ecbcfc8-b80b-51e6-8ac3-145c1ad4ad73",
         "name": "Send Video",
         "type": "n8n-nodes-base.telegram",
@@ -964,7 +994,7 @@
         "parameters": {
           "operation": "sendVideo",
           "chatId": "={{ $('Parse').first().json.chat_id }}",
-          "file": "=file:///data/output/{{ $('Save Caption').first().json.job_id }}.mp4",
+          "file": "=file://{{ $('Send Video Copy').first().json.path }}",
           "additionalFields": {}
         },
         "credentials": {
@@ -1542,6 +1572,21 @@
         "onError": "continueErrorOutput"
       },
       {
+        "id": "1a5f19dd-c79b-53bf-9e8a-d570fc321ff8",
+        "name": "Send Variant Video Copy",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          1890,
+          2060
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "=http://renderer:8000/outputs/{{ $('Set Variant').first().json.job_id }}/copies",
+          "options": {}
+        }
+      },
+      {
         "id": "236ec7aa-c851-5fe1-b554-d812825cb42e",
         "name": "Send Variant Video",
         "type": "n8n-nodes-base.telegram",
@@ -1553,7 +1598,7 @@
         "parameters": {
           "operation": "sendVideo",
           "chatId": "={{ $('Parse').first().json.chat_id }}",
-          "file": "=file:///data/output/{{ $('Set Variant').first().json.job_id }}.mp4",
+          "file": "=file://{{ $('Send Variant Video Copy').first().json.path }}",
           "additionalFields": {}
         },
         "credentials": {
@@ -2599,7 +2644,7 @@
               "index": 0
             },
             {
-              "node": "Send Stored Video",
+              "node": "Send Stored Video Copy",
               "type": "main",
               "index": 0
             }
@@ -2916,6 +2961,17 @@
           ]
         ]
       },
+      "Send Stored Video Copy": {
+        "main": [
+          [
+            {
+              "node": "Send Stored Video",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
       "Delete Output": {
         "main": [
           [
@@ -3061,6 +3117,17 @@
           ]
         ]
       },
+      "Send Video Copy": {
+        "main": [
+          [
+            {
+              "node": "Send Video",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
       "Previews": {
         "main": [
           [
@@ -3142,7 +3209,7 @@
         "main": [
           [
             {
-              "node": "Send Video",
+              "node": "Send Video Copy",
               "type": "main",
               "index": 0
             }
@@ -3322,6 +3389,17 @@
           ]
         ]
       },
+      "Send Variant Video Copy": {
+        "main": [
+          [
+            {
+              "node": "Send Variant Video",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
       "Variant Job": {
         "main": [
           [
@@ -3395,7 +3473,7 @@
         "main": [
           [
             {
-              "node": "Send Variant Video",
+              "node": "Send Variant Video Copy",
               "type": "main",
               "index": 0
             }
@@ -3694,7 +3772,7 @@
           ],
           [
             {
-              "node": "Send Variant Video",
+              "node": "Send Variant Video Copy",
               "type": "main",
               "index": 0
             }

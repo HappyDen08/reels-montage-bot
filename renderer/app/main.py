@@ -1,6 +1,8 @@
 import base64
 import json
 import logging
+import os
+import secrets
 import shutil
 import threading
 from pathlib import Path
@@ -30,6 +32,8 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 INBOX = DATA / "inbox"
+# what the bot sends: a fresh name for every send of an output
+SENT = OUTPUT / "sent"
 TG_FILES = DATA / "tg"
 MAX_PREVIEWS = 4
 MAX_LISTED_OUTPUTS = 10
@@ -342,9 +346,30 @@ def list_outputs():
     }
 
 
+def remove_copies(job_id: int) -> None:
+    for copy in SENT.glob(f"{job_id}-*.mp4"):
+        copy.unlink()
+
+
+@app.post("/outputs/{job_id}/copies", status_code=201)
+def copy_output(job_id: int):
+    """The video under a name it never had: given a path it sent before, the local Bot API can send the old upload,
+    so a new variant would arrive as the previous one."""
+    path = OUTPUT / f"{job_id}.mp4"
+    if not path.is_file():
+        raise HTTPException(404, f"video {job_id} not found")
+    SENT.mkdir(exist_ok=True)
+    remove_copies(job_id)
+    copy = SENT / f"{job_id}-{secrets.token_hex(6)}.mp4"
+    # a hard link: no second copy of the bytes, and it keeps this version even after the next render replaces the output
+    os.link(path, copy)
+    return {"job_id": job_id, "path": str(copy)}
+
+
 @app.delete("/outputs/{job_id}", status_code=204)
 def delete_output(job_id: int):
     path = OUTPUT / f"{job_id}.mp4"
     if not path.is_file():
         raise HTTPException(404, f"video {job_id} not found")
     path.unlink()
+    remove_copies(job_id)
