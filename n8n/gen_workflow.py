@@ -348,6 +348,9 @@ MONTAGE_BODY = """{
       { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: it.image } },
     ]),
     { type: 'text', text: 'Sound analysis:\\n' + JSON.stringify($('Beats').first().json) },
+    ...($('Beats').first().json.previous
+      ? [{ type: 'text', text: 'Direction for this variant: ' + __DIRECTIONS__[$('Beats').first().json.previous.idea.length % __DIRECTION_COUNT__] }]
+      : []),
     __FIX__
   ] }],
 }""".replace("__TAKE_KEYS__", "['item', 'clip_start', 'frame']").replace("__TAKE__", """{
@@ -363,6 +366,17 @@ MONTAGE_BODY = """{
           additionalProperties: false,
         },
       }""")
+# a variant gets one of these ways to tell the story, or the model only shifts the previous montage by a beat;
+# picked from the previous idea, so the fix of a rejected montage keeps the same direction
+VARIANT_DIRECTIONS = [
+    "open on the finished result, show the original in quick contrasts, and land on the result again.",
+    "calm and cinematic: slow moves, soft fades and reveals, a switch every 4 beats, one strong reveal near the end.",
+    "fast and punchy: a switch on almost every beat, with whip, zoom and glitch or punch on the strongest beats.",
+    "details first: close-ups only until the last third, then the whole picture revealed with a slider.",
+    "side by side: build around split and slider comparisons of the original and the result.",
+]
+MONTAGE_BODY = MONTAGE_BODY.replace("__DIRECTIONS__", json.dumps(VARIANT_DIRECTIONS)).replace(
+    "__DIRECTION_COUNT__", str(len(VARIANT_DIRECTIONS)))
 STYLE_BODY = """{
   model: '__ANTHROPIC_MODEL__',
   max_tokens: 16000,
