@@ -557,13 +557,12 @@ for failing in ("Move Files", "Render", "Prepare Post"):
 # --- r:<job_id>
 pg("Next Attempt",
    "UPDATE reels.jobs SET attempts = attempts + 1 WHERE id = $1 AND chat_id = $2 AND status = 'pending' "
-   "AND attempts < 3 RETURNING id AS job_id",
+   "RETURNING id AS job_id",
    "[$json.arg, $json.chat_id]", [900, 1180])
 switch("Has Job", "$json.job_id ? 0 : 1", 2, [1120, 1180])
 link("Route", "Next Attempt", KINDS.index("r"))
 link("Next Attempt", "Has Job")
-send("Send Limit", "'Caption regeneration limit reached (3).'", [1340, 1260 - 40])
-link("Has Job", "Send Limit", 1)
+link("Has Job", "Send Not Pending", 1)
 
 # --- caption (after render and on regenerate)
 http("Previews", "GET", R + "/jobs/{{ $json.job_id }}/previews", [1560, 700])

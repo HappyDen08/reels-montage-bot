@@ -791,7 +791,7 @@
         ],
         "parameters": {
           "operation": "executeQuery",
-          "query": "UPDATE reels.jobs SET attempts = attempts + 1 WHERE id = $1 AND chat_id = $2 AND status = 'pending' AND attempts < 3 RETURNING id AS job_id",
+          "query": "UPDATE reels.jobs SET attempts = attempts + 1 WHERE id = $1 AND chat_id = $2 AND status = 'pending' RETURNING id AS job_id",
           "options": {
             "queryReplacement": "={{ [$json.arg, $json.chat_id] }}"
           }
@@ -816,24 +816,6 @@
           "mode": "expression",
           "numberOutputs": 2,
           "output": "={{ $json.job_id ? 0 : 1 }}"
-        }
-      },
-      {
-        "id": "8e73fa43-54dd-5b99-b479-163ab4ed9cd7",
-        "name": "Send Limit",
-        "type": "n8n-nodes-base.httpRequest",
-        "typeVersion": 4.2,
-        "position": [
-          1340,
-          1220
-        ],
-        "parameters": {
-          "method": "POST",
-          "url": "=http://tg-proxy:8080/sendMessage",
-          "options": {},
-          "sendBody": true,
-          "specifyBody": "json",
-          "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, text: 'Caption regeneration limit reached (3).', reply_markup: { keyboard: [[{ text: 'Матеріал готовий' }, { text: 'Монтувати' }], [{ text: 'Назад' }]], resize_keyboard: true, is_persistent: true } }) }}"
         }
       },
       {
@@ -3072,7 +3054,7 @@
           ],
           [
             {
-              "node": "Send Limit",
+              "node": "Send Not Pending",
               "type": "main",
               "index": 0
             }
