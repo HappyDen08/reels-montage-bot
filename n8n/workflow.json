@@ -1034,7 +1034,12 @@
           "specifyBody": "json",
           "jsonBody": "={{ JSON.stringify({\n  model: '__ANTHROPIC_MODEL__',\n  max_tokens: 16000,\n  system: $('Prompt Text').first().json.data + ($json.value\n    ? '\\n\\nInstructions from the account owner. Follow them over the guidance above, except the hard limits. '\n      + 'They may be written in any language; that alone does not change the language of the caption.\\n' + $json.value\n    : ''),\n  output_config: { effort: 'high', format: { type: 'json_schema', schema: {\n    type: 'object',\n    properties: { caption: { type: 'string' }, hashtags: { type: 'array', items: { type: 'string' } } },\n    required: ['caption', 'hashtags'],\n    additionalProperties: false,\n  } } },\n  messages: [{ role: 'user', content: [\n    ...$('Previews').first().json.images.map((data) => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data } })),\n    { type: 'text', text: ($('Previews').first().json.post\n      ? 'These are the photos of the post, in order. Write the caption.'\n        + ($('Previews').first().json.brief ? '\\n\\nThe owner\\'s wishes for this post:\\n' + $('Previews').first().json.brief : '')\n      : $('Previews').first().json.own_video\n      ? 'These are frames of the Reel, in order. Write the caption.'\n        + ($('Previews').first().json.brief ? '\\n\\nThe owner\\'s wishes for this Reel:\\n' + $('Previews').first().json.brief : '')\n      : 'These are the photos used in the Reel, in order. Write the caption.')\n      + ($('Parse').first().json.kind === 'r' && $('Next Attempt').first().json.caption\n        ? '\\n\\nThe owner asked for a new caption instead of this one:\\n' + $('Next Attempt').first().json.caption\n          + '\\n\\nWrite a clearly different caption: another hook, another angle and other words. Do not reuse its sentences, '\n          + 'and change at least half of the hashtags. Keep every @username the wishes ask for.'\n        : '') },\n  ] }],\n}) }}",
           "options": {
-            "timeout": 180000
+            "timeout": 180000,
+            "response": {
+              "response": {
+                "neverError": true
+              }
+            }
           }
         },
         "credentials": {

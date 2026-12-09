@@ -666,7 +666,8 @@ node("Claude", "httpRequest", 4.2, {
     "sendBody": True,
     "specifyBody": "json",
     "jsonBody": "={{ JSON.stringify(" + CLAUDE_BODY + ") }}",
-    "options": {"timeout": 180000},
+    # n8n turns a 4xx into "Bad request - please check your parameters"; the body says what the API rejected
+    "options": {"timeout": 180000, "response": {"response": {"neverError": True}}},
 }, [2220, 700], AN, onError="continueRegularOutput")
 node("Format Caption", "code", 2, {"mode": "runOnceForEachItem", "jsCode": FORMAT_CAPTION}, [2440, 700])
 pg("Save Caption",
