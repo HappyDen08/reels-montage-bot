@@ -65,6 +65,9 @@ XFADE = {
 }
 BASES = {*XFADE, "cut", "whip", "flip", "split", "slider"}
 OVERLAYS = ("leak", "glitch", "punch", "shake")  # applied in this order, on top of the base
+# the model's montages are drawn by remotion, which has more effects than the ffmpeg joins of templates
+MONTAGE_BASES = BASES | {"dip", "spin"}
+MONTAGE_OVERLAYS = (*OVERLAYS, "flash", "rgb")
 EFFECT_SECONDS = {
     "fade": 0.5, "slide": 0.3, "wipe": 0.4, "reveal": 0.5, "flash": 0.3, "blur": 0.3, "zoom": 0.4,
     "circle": 0.6, "cut": 0.3, "whip": 0.3, "flip": 0.6, "split": 1.2, "slider": 1.2,
@@ -171,22 +174,31 @@ class Template(BaseModel):
         return "sequence" if self.sequence else "plain"
 
 
-class Frame(BaseModel):
-    """Framing of a photo shot: a close-up of zoom around (x, y) of the photo, held or moving."""
+class View(BaseModel):
+    """A view of a picture: zoom around (x, y) of it, turned by angle degrees."""
 
-    zoom: float = Field(default=1, ge=1, le=3)
+    zoom: float = Field(default=1, ge=1, le=4)
     x: float = Field(default=0.5, ge=0, le=1)
     y: float = Field(default=0.5, ge=0, le=1)
-    # in: from the full photo into the close-up; out: from the close-up back to the full photo
-    move: Literal["hold", "in", "out"] = "hold"
+    angle: float = Field(default=0, ge=-45, le=45)
+
+
+class Frame(View):
+    """Framing of a shot: the view at its start, moving to the view `to` by its end."""
+
+    to: View = View()
 
 
 class Take(BaseModel):
-    """What a shot of a montage shows: a material item, from where in it if it is a clip, framed how if a photo."""
+    """What a shot of a montage shows: a material item, from where in it and how fast if it is a clip, and how."""
 
     item: int = Field(ge=1, le=MAX_MATERIAL)
     # checked against the clip's real length in take_problems
     clip_start: float = Field(default=0, ge=0)
+    speed: float = Field(default=1, ge=0.25, le=2)
+    # fill: the picture covers the screen, cropped; fit: the whole picture on a blurred copy of itself
+    fit: Literal["fill", "fit"] = "fill"
+    look: Literal["none", "bw", "contrast", "warm", "cool", "faded"] = "none"
     frame: Frame = Frame()
 
 
@@ -195,7 +207,10 @@ class Switch(Take):
 
     time: float = Field(ge=0, le=BEAT_MAX_SECONDS)
     base: str
-    overlays: list[str] = Field(default=[], max_length=len(OVERLAYS))
+    overlays: list[str] = Field(default=[], max_length=len(MONTAGE_OVERLAYS))
+    # ignored without an effect
+    seconds: float = Field(default=0.3, ge=0, le=2)
+    direction: Literal["left", "right", "up", "down"] = "left"
 
     @property
     def effect(self) -> str:
@@ -204,8 +219,22 @@ class Switch(Take):
 
     @model_validator(mode="after")
     def known(self):
-        check_transition(self.effect)
+        if (
+            self.base not in MONTAGE_BASES | {"none"}
+            or not set(self.overlays) <= set(MONTAGE_OVERLAYS)
+            or len(set(self.overlays)) != len(self.overlays)
+        ):
+            raise ValueError(
+                f"switch {self.effect!r}: base is none or one of {sorted(MONTAGE_BASES)}, "
+                f"overlays are distinct ones of {list(MONTAGE_OVERLAYS)}"
+            )
+        if self.effect != "none" and self.seconds < 0.1:
+            raise ValueError(f"switch {self.effect!r} needs seconds from 0.1 to 2")
         return self
+
+    @property
+    def length(self) -> float:
+        return 0.0 if self.effect == "none" else self.seconds
 
 
 class Text(BaseModel):
@@ -482,7 +511,7 @@ def montage_switches(montage: Montage, length: float) -> tuple[list[tuple[float,
     # unlike picked beats, the model may open with an effect right away (a split, a reveal)
     free_from = MIN_SHOT
     for s in montage.switches:
-        seconds = effect_seconds(s.effect)
+        seconds = s.length
         begin = s.time - seconds * effect_hit(s.effect)
         if begin < free_from or s.time > length - BEAT_OUTRO:
             problems.append(
@@ -498,13 +527,13 @@ def montage_switches(montage: Montage, length: float) -> tuple[list[tuple[float,
 def take_problems(shots: list[tuple], material: list[Path]) -> list[str]:
     """Why shots of a montage cannot be cut from the clips they name."""
     problems = []
-    for src, duration, _, _, _, clip_start in shots:
+    for src, duration, _, _, take in shots:
         if ext(src) in VIDEO_EXTS:
             seconds = trim_range(src)[1]
-            if clip_start + duration > seconds + MIN_SHOT:
+            if take.clip_start + duration * take.speed > seconds + MIN_SHOT:
                 problems.append(
                     f"item {material.index(src) + 1} is a {seconds:.2f}s clip: a {duration:.2f}s shot "
-                    f"from {clip_start}s runs past its end"
+                    f"at speed {take.speed} from {take.clip_start}s runs past its end"
                 )
     return problems
 
@@ -522,6 +551,8 @@ def beat_candidates(job_dir: Path) -> dict:
     previous, style = job_dir / MONTAGE_FILE, job_dir / STYLE_FILE
     return {
         "length": round(length, 2),
+        # where in the video with the music the montage's sound begins: the owner picks the same part in Instagram
+        "sound_start": round(start, 1),
         "first": round(first, 2),
         "last": round(last, 2),
         "beat_seconds": round(period, 3),
@@ -533,12 +564,12 @@ def beat_candidates(job_dir: Path) -> dict:
 
 
 def beat_shots(
-    takes: list[tuple[Path, Frame | None, float | None]],
+    takes: list[tuple[Path, Take | None]],
     switches: list[tuple[float, str, float]],
     length: float,
     fps: int,
 ) -> list[tuple]:
-    """Shots between the switches; takes[i] is (source, framing, clip start) of shot i."""
+    """Shots between the switches; takes[i] is (source, the model's take or None) of shot i."""
     # whole frames only, otherwise rounding of each shot accumulates into drift from the beat
     bounds = [round(x * fps) / fps for x in (0.0, *(time for time, _, _ in switches), length)]
     shots = []
@@ -546,14 +577,14 @@ def beat_shots(
         name, duration = switches[i - 1][1:] if i else ("none", 0.0)
         # the outgoing shot runs on under a soft transition
         overlap = switches[i][2] if i < len(switches) else 0.0
-        shots.append((takes[i][0], bounds[i + 1] - bounds[i] + overlap, name, duration, *takes[i][1:]))
+        shots.append((takes[i][0], bounds[i + 1] - bounds[i] + overlap, name, duration, takes[i][1]))
     return shots
 
 
 def plan(
     t: Template, name: str, parts: Parts, montage: Montage | None = None
 ) -> tuple[list[tuple], list[str] | None]:
-    """Shots as (source, segment length, transition into it, transition length, framing, clip start)
+    """Shots as (source, segment length, transition into it, transition length, the model's take or None)
     and the audio input args."""
     if not accepts(t, parts):
         raise RenderError(f"template {name} needs {NEEDS[t.kind]}")
@@ -575,21 +606,21 @@ def plan(
             problems += [f"there is no item {k.item}" for k in takes_of if k.item > len(files)]
             if problems:
                 raise RenderError("montage rejected: " + "; ".join(problems))
-            takes = [(files[k.item - 1], k.frame, k.clip_start) for k in takes_of]
+            takes = [(files[k.item - 1], k) for k in takes_of]
             shots = beat_shots(takes, switches, length, t.fps)
             if problems := take_problems(shots, files):
                 raise RenderError("montage rejected: " + "; ".join(problems))
         else:
             switches, start, length = beat_switches(reference, t.beat)
-            shots = beat_shots([(files[i % 2], None, None) for i in range(len(switches) + 1)], switches, length, t.fps)
+            shots = beat_shots([(files[i % 2], None) for i in range(len(switches) + 1)], switches, length, t.fps)
         if t.beat.guide_audio and not audio:
             audio = ["-ss", f"{start:.3f}", "-i", str(reference)]
         return shots, audio
     if t.sequence:
         return [
-            (files[s.photo - 1], s.duration, s.transition, s.transition_duration, None, None) for s in t.sequence
+            (files[s.photo - 1], s.duration, s.transition, s.transition_duration, None) for s in t.sequence
         ], audio
-    return [(f, t.photo_duration, t.transition, t.transition_duration, None, None) for f in files], audio
+    return [(f, t.photo_duration, t.transition, t.transition_duration, None) for f in files], audio
 
 
 def probe_size(path: Path) -> tuple[int, int]:
@@ -644,14 +675,15 @@ def clip_segment(src: Path, dst: Path, t: Template) -> None:
     ])
 
 
-def clip_part(src: Path, dst: Path, t: Template, offset: float, duration: float) -> None:
-    """duration seconds of a clip from offset seconds into its trimmed range, exactly as many frames."""
+def clip_part(src: Path, dst: Path, t: Template, offset: float, duration: float, speed: float) -> None:
+    """duration seconds of a clip played at speed from offset seconds into its trimmed range, exactly as many frames."""
     start, _ = trim_range(src)
     # take_problems allows a shot to run up to MIN_SHOT past the clip's end: its last frame holds
     pad = f"tpad=stop_mode=clone:stop_duration={MIN_SHOT * 2}"
     run([
         "ffmpeg", "-y", "-v", "error", "-ss", f"{start + offset:.3f}", "-i", str(src),
-        "-vf", f"fps={t.fps},setsar=1,{pad}", "-frames:v", str(round(duration * t.fps)), "-an", *SEGMENT, str(dst),
+        "-vf", f"setpts=PTS/{speed},fps={t.fps},setsar=1,{pad}", "-frames:v", str(round(duration * t.fps)),
+        "-an", *SEGMENT, str(dst),
     ])
 
 
@@ -834,21 +866,22 @@ def remotion_render(
     if not audio or audio[0] != "-ss":
         raise RenderError("a montage plays the track it is cut to; its template cannot set music")
     props_shots, at = [], 0
-    for i, (src, duration, transition, tdur, frame, clip_start) in enumerate(shots):
+    for i, (src, duration, transition, tdur, take) in enumerate(shots):
         tframes = round(tdur * t.fps) if transition != "none" else 0
         # a transition overlaps the end of the previous shot
         at -= tframes
         shot = {
             "src": str(src.relative_to(JOBS)), "from": at, "frames": round(duration * t.fps),
             "kind": "photo" if ext(src) in IMAGE_EXTS else "clip", "transition": transition, "tframes": tframes,
-            "hit": effect_hit(transition), "frame": frame.model_dump() if frame else None,
+            "hit": effect_hit(transition), "frame": take.frame.model_dump(), "fit": take.fit, "look": take.look,
+            "direction": take.direction if isinstance(take, Switch) else None,
         }
-        if shot["kind"] == "photo":
-            shot["size"] = probe_size(src)
-        else:
+        if shot["kind"] == "clip":
             piece = pieces / f"{i:03d}.mp4"
-            clip_part(src, piece, t, clip_start, duration)
+            clip_part(src, piece, t, take.clip_start, duration, take.speed)
+            src = piece
             shot["src"] = str(piece.relative_to(JOBS))
+        shot["size"] = probe_size(src)
         props_shots.append(shot)
         at += shot["frames"]
     if at / t.fps > MAX_TOTAL_SECONDS:
@@ -904,14 +937,15 @@ def render(job_id: int, template_name: str, montage: Montage | None = None) -> t
         if sum(durations) > MAX_TOTAL_SECONDS:
             raise RenderError(f"video would be {sum(durations):.0f}s, max is {MAX_TOTAL_SECONDS}s")
         result = Path(tmp) / "out.mp4"
-        transitions = [(name, duration) for _, _, name, duration, _, _ in shots[1:]]
+        transitions = [(name, duration) for _, _, name, duration, _ in shots[1:]]
         total = concat(segments, durations, transitions, t, audio, result)
         shutil.move(result, output)
     return output, total
 
 
-def preview_jpeg(src: Path) -> bytes:
+def preview_jpeg(src: Path, at: float = 0.0) -> bytes:
+    """The frame at `at` seconds of a video, or the photo itself."""
     return run([
-        "ffmpeg", "-v", "error", "-i", str(src), "-frames:v", "1", "-vf", "scale='min(1024,iw)':-2",
+        "ffmpeg", "-v", "error", "-ss", f"{at:.2f}", "-i", str(src), "-frames:v", "1", "-vf", "scale='min(1024,iw)':-2",
         "-f", "image2pipe", "-c:v", "mjpeg", "-q:v", "4", "pipe:1",
     ])

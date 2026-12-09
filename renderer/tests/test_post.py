@@ -84,12 +84,12 @@ class PrepareTest(PostCase):
         self.assertIn("Reel", post.post_problem(job_dir))
         (job_dir / READY).unlink()
         (job_dir / "000000000009.mp4").write_bytes(b"")
-        self.assertEqual(post.post_problem(job_dir), "a post takes photos only")
+        self.assertEqual(post.post_problem(job_dir), "пост приймає лише фото")
         many = post.JOBS / "many"
         many.mkdir()
         for i in range(post.MAX_PHOTOS + 1):
             (many / f"{i:012d}.jpg").write_bytes(b"")
-        self.assertIn("at most", post.post_problem(many))
+        self.assertIn("щонайбільше", post.post_problem(many))
 
 
 class FakeGraph:

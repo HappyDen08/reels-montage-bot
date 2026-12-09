@@ -5,6 +5,7 @@ import os
 import secrets
 import shutil
 import threading
+import time
 from pathlib import Path
 
 from app import post, render
@@ -40,6 +41,9 @@ MAX_LISTED_OUTPUTS = 10
 MAX_BRIEF = 4000
 # a beat template whose switches come from the model (the montage in /render), not from the template
 AI_TEMPLATE = "ai"
+# marks a job whose Reel is a finished video the owner sent, published as it is
+OWN_VIDEO_FILE = "own_video"
+OWN_VIDEO_PREVIEWS = (0.1, 0.35, 0.6, 0.85)  # fractions of its length
 
 logger = logging.getLogger(__name__)
 app = FastAPI()
@@ -109,7 +113,7 @@ def add_brief(target: Path, text: str) -> None:
     path = target / BRIEF
     brief = (path.read_text() + "\n" if path.is_file() else "") + text
     if len(brief) > MAX_BRIEF:
-        raise HTTPException(409, f"the text for this video would be over {MAX_BRIEF} characters")
+        raise HTTPException(409, f"текст для цього відео перевищить {MAX_BRIEF} символів")
     path.write_text(brief)
 
 
@@ -117,30 +121,30 @@ def add_brief(target: Path, text: str) -> None:
 def add_file(chat_id: int, body: IncomingFile):
     ext = body.ext.lower()
     if ext not in IMAGE_EXTS | VIDEO_EXTS:
-        raise HTTPException(422, f"unsupported file type: {ext}")
+        raise HTTPException(422, f"цей тип файлу не підтримується: {ext}")
     src = safe_path(TG_FILES, body.src)
     if not src.is_file():
-        raise HTTPException(422, "source file not found")
+        raise HTTPException(422, "файл не знайдено")
     if src.stat().st_size > MAX_FILE_BYTES:
-        raise HTTPException(413, "file is too large")
+        raise HTTPException(413, "файл завеликий")
     target = current_dir(chat_id)
     with inbox_lock:
         parts = parts_of(target)
         if not (target / READY).is_file():
             role = "material"
             if len(parts.material) >= MAX_FILES:
-                raise HTTPException(409, f"inbox already has {MAX_FILES} files")
+                raise HTTPException(409, f"уже є {MAX_FILES} файлів, це максимум")
         elif ext not in VIDEO_EXTS:
-            raise HTTPException(422, "after Матеріал готовий, send videos: first the one with the music, then an example")
+            raise HTTPException(422, "після «Матеріал готовий» надсилай відео: спершу з музикою, потім приклад")
         elif parts.sound is None:
             role = SOUND
         elif parts.style is None:
             role = STYLE
         else:
-            raise HTTPException(409, "the music and the example are already here; send text or press Монтувати")
+            raise HTTPException(409, "музика і приклад уже є; надішли текст або натисни Монтувати")
         trim = ext in VIDEO_EXTS and body.start is not None and body.end is not None
         if trim and body.end <= body.start:
-            raise HTTPException(422, "trim end must be greater than start")
+            raise HTTPException(422, "кінець обрізки має бути більшим за початок")
         stem = f"{body.message_id:012d}" if role == "material" else role
         target.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(src, target / f"{stem}.{ext}")
@@ -158,7 +162,7 @@ def material_ready(chat_id: int):
     target = current_dir(chat_id)
     material = parts_of(target).material
     if not material:
-        raise HTTPException(409, "no material yet: send photos or videos first")
+        raise HTTPException(409, "матеріалу ще немає: спершу надішли фото або відео")
     (target / READY).touch()
     photos = sum(render.ext(f) in IMAGE_EXTS for f in material)
     return {"photos": photos, "clips": len(material) - photos}
@@ -174,6 +178,16 @@ def add_text(chat_id: int, body: Brief):
     return {"chat_id": chat_id}
 
 
+def own_video_problem(directory: Path) -> str | None:
+    """Why the files in an inbox or a job cannot be a finished Reel."""
+    parts = parts_of(directory)
+    if parts.sound or parts.style or (directory / READY).is_file():
+        return "зараз зібраний матеріал для монтажу; спершу надішли /clear"
+    if len(parts.material) != 1 or render.ext(parts.material[0]) not in VIDEO_EXTS:
+        return "потрібне рівно одне відео"
+    return None
+
+
 @app.get("/inbox/{chat_id}")
 def inbox_count(chat_id: int):
     parts = parts_of(current_dir(chat_id))
@@ -181,6 +195,7 @@ def inbox_count(chat_id: int):
         "count": len(parts.material),
         "templates": list(render.compatible_templates(parts)),
         "post_problem": post.post_problem(current_dir(chat_id)),
+        "own_video_problem": own_video_problem(current_dir(chat_id)),
     }
 
 
@@ -291,11 +306,35 @@ def next_template(job_id: int, after: str = Query(pattern=TEMPLATE_NAME)):
     return {"template": ([name for name in names if name > after] or names)[0]}
 
 
+@app.post("/reels/{job_id}/prepare")
+def prepare_own_video(job_id: int):
+    """The owner's finished video becomes the job's Reel as it is."""
+    job_dir = JOBS / str(job_id)
+    if problem := own_video_problem(job_dir):
+        raise HTTPException(409, problem)
+    OUTPUT.mkdir(exist_ok=True)
+    # the streams as they are, in the mp4 the bot and Instagram take: a phone sends .mov as often as .mp4
+    render.run([
+        "ffmpeg", "-y", "-v", "error", "-i", str(parts_of(job_dir).material[0]), "-map", "0:v:0", "-map", "0:a:0?",
+        "-c", "copy", "-movflags", "+faststart", str(OUTPUT / f"{job_id}.mp4"),
+    ])
+    (job_dir / OWN_VIDEO_FILE).touch()
+    return {"job_id": job_id}
+
+
 @app.get("/jobs/{job_id}/previews")
 def job_previews(job_id: int):
-    files = parts_of(JOBS / str(job_id)).material
+    job_dir = JOBS / str(job_id)
+    files = parts_of(job_dir).material
     if not files:
         raise HTTPException(404, f"job {job_id} has no material")
+    if (job_dir / OWN_VIDEO_FILE).is_file():
+        seconds = render.probe_duration(files[0])
+        frames = [render.preview_jpeg(files[0], seconds * k) for k in OWN_VIDEO_PREVIEWS]
+        return {
+            "job_id": job_id, "images": [base64.b64encode(f).decode() for f in frames], "post": False,
+            "own_video": True, "brief": render.brief_of(job_dir),
+        }
     images = [f for f in files if render.ext(f) in IMAGE_EXTS] or files
     encoded = [base64.b64encode(render.preview_jpeg(f)).decode() for f in images[:MAX_PREVIEWS]]
     if not post.is_post(job_id):
@@ -373,3 +412,28 @@ def delete_output(job_id: int):
         raise HTTPException(404, f"video {job_id} not found")
     path.unlink()
     remove_copies(job_id)
+
+
+@app.delete("/jobs")
+def delete_inactive_jobs(inactive_days: int = Query(ge=1, le=365)):
+    """Jobs whose files nobody touched for inactive_days, with their videos; their ids, to mark them expired."""
+    limit = time.time() - inactive_days * 86400
+    removed = []
+    for job_dir in JOBS.iterdir() if JOBS.is_dir() else []:
+        if not job_dir.name.isdigit():
+            continue
+        job_id = int(job_dir.name)
+        output = OUTPUT / f"{job_id}.mp4"
+        # a render or a choice of music writes into the job or its output, so a job in use is never old
+        touched = [job_dir, *job_dir.iterdir(), *([output] if output.is_file() else [])]
+        if max(p.stat().st_mtime for p in touched) > limit:
+            continue
+        shutil.rmtree(job_dir)
+        output.unlink(missing_ok=True)
+        remove_copies(job_id)
+        photos = post.POSTS / str(job_id)
+        if photos.is_dir():
+            shutil.rmtree(photos)
+        removed.append(job_id)
+    logger.info("deleted jobs inactive for %s days: %s", inactive_days, removed)
+    return {"removed": sorted(removed)}

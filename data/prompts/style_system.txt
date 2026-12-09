@@ -7,7 +7,7 @@ The reference is usually a phone screen recording. Ignore the app around it: sta
 Describe:
 - idea: what the edit does for the viewer and how it builds up, from the first frame to the last. Say which version it opens and ends on, and whether it uses close-ups of details, split screens or sliders, zooms or camera moves.
 - pacing: how long the shots are and how that changes over the Reel.
-- transitions: each change between pictures, with its time and what it looks like on screen (hard cut, dissolve, wipe direction, split, slider, flash, zoom, glitch, shake and so on).
+- transitions: each change between pictures, with its time and what it looks like on screen (hard cut, dissolve, wipe, split, slider, flash, zoom, spin, glitch, shake and so on), which way it moves and roughly how long it takes; then the shot it lands on: which version (before or after), which area of the picture, how close (1 is the whole picture, 2 half its width, up to 4), its tilt in degrees if the picture is turned (positive clockwise), whether it is still or moves and how (push in, pull out, pan, tilt) from what view to what view, and any colour look (black and white, faded, warm, high contrast). Describe the opening shot the same way in the first entry, at time 0.
 - not_reproducible: what cannot be made from photos, short clips, cuts, simple effects and short texts, such as complex graphics or motion tracking.
 
 The owner's brief, if any, says what they want from the new Reel; use it to decide what matters in the reference.

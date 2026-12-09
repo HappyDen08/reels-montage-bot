@@ -58,13 +58,13 @@ def post_problem(directory: Path) -> str | None:
     """Why the files in an inbox or a job cannot be a post."""
     parts = parts_of(directory)
     if parts.sound or parts.style or (directory / READY).is_file():
-        return "this inbox holds a Reel; send /clear first"
+        return "зараз зібраний матеріал для Reel; спершу надішли /clear"
     if not parts.material:
-        return "no photos yet"
+        return "фото ще немає"
     if any(ext(f) not in IMAGE_EXTS for f in parts.material):
-        return "a post takes photos only"
+        return "пост приймає лише фото"
     if len(parts.material) > MAX_PHOTOS:
-        return f"a post takes at most {MAX_PHOTOS} photos, there are {len(parts.material)}"
+        return f"пост приймає щонайбільше {MAX_PHOTOS} фото, а їх {len(parts.material)}"
     return None
 
 

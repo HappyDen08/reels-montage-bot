@@ -75,7 +75,7 @@
         ],
         "parameters": {
           "mode": "runOnceForEachItem",
-          "jsCode": "const u = $json;\nconst out = { kind: 'ignore' };\nif (u.callback_query) {\n  const q = u.callback_query;\n  const m = /^(tpl|a|r|x|s|d|n|p|f|m|u):([a-z0-9_-]{1,40})$/.exec(q.data ?? '');\n  out.query_id = q.id;\n  out.chat_id = q.message?.chat?.id;\n  out.message_id = q.message?.message_id;\n  // a post's buttons carry the message ids of its photos, so a fit or a new caption keeps them\n  out.markup = q.message?.reply_markup;\n  out.query_data = q.data;\n  const argOk = m && (m[1] === 'tpl'\n    || (m[1] === 'p' ? ['cedit', 'cclear', 'medit', 'mclear', 'pedit', 'pclear'].includes(m[2])\n      : m[1] === 'f' ? /^\\d{1,15}-\\d{1,2}-(crop|white|blur)-\\d{1,15}$/.test(m[2])\n      : m[1] === 'u' ? /^\\d{1,15}-\\d{1,20}$/.test(m[2])\n      : /^\\d{1,15}$/.test(m[2])));\n  if (argOk && out.chat_id) {\n    out.kind = m[1];\n    out.arg = m[2];\n  }\n} else if (u.message) {\n  const msg = u.message;\n  out.chat_id = msg.chat.id;\n  out.message_id = msg.message_id;\n  const text = (msg.text ?? '').trim();\n  const command = {\n    '/go': 'go', '/clear': 'clear', '/videos': 'videos', '/prompt': 'prompt', '/ready': 'ready', '/start': 'start',\n    'Матеріал готовий': 'ready', 'Монтувати': 'go',\n    'Викласти відео': 'video', 'Викласти пост': 'post', 'Назад': 'menu', 'Підготувати пост': 'postgo',\n  }[text.split('@')[0]];\n  const replyTo = msg.reply_to_message;\n  const requested = !replyTo?.from?.is_bot ? null\n    : (replyTo.text ?? '').startsWith('Reply to this message with your instructions for captions and hashtags') ? 'caption_instructions'\n    : (replyTo.text ?? '').startsWith('Reply to this message with your instructions for the montage') ? 'montage_instructions'\n    : (replyTo.text ?? '').startsWith('Reply to this message with your instructions for post captions and hashtags') ? 'post_caption_instructions' : null;\n  const isInstructions = requested && msg.text;\n  const musicFor = replyTo?.from?.is_bot ? /^Music for Reel (\\d{1,15})\\./.exec(replyTo.text ?? '') : null;\n  const doc = msg.document;\n  let file;\n  if (msg.photo) file = { id: msg.photo.at(-1).file_id, ext: 'jpg' };\n  else if (msg.video) file = { id: msg.video.file_id, name: msg.video.file_name, mime: msg.video.mime_type ?? 'video/mp4' };\n  else if (doc && /^(image|video)\\//.test(doc.mime_type ?? '')) file = { id: doc.file_id, name: doc.file_name, mime: doc.mime_type };\n  if (command) {\n    out.kind = command;\n    // the montage is always made by the model; the other templates stay on the server, out of the bot\n    if (command === 'go') out.arg = 'ai';\n    if (command === 'postgo') out.arg = 'post';\n  } else if (isInstructions) {\n    out.kind = 'setprompt';\n    out.key = requested;\n    out.text = text;\n  } else if (musicFor && text) {\n    out.kind = 'music';\n    out.arg = musicFor[1];\n    out.text = text.slice(0, 100);\n  } else if (text && !text.startsWith('/')) {\n    out.kind = 'brief';\n    out.text = text;\n  } else if (file) {\n    const fromName = /\\.([A-Za-z0-9]{1,5})$/.exec(file.name ?? '')?.[1];\n    const ext = (file.ext ?? fromName ?? file.mime.split('/')[1]).toLowerCase();\n    out.kind = 'file';\n    out.file_id = file.id;\n    out.ext = ext === 'quicktime' ? 'mov' : ext;\n    const trim = (file.mime ?? '').startsWith('video/')\n      ? /^\\s*(\\d+(?:\\.\\d+)?)\\s*-\\s*(\\d+(?:\\.\\d+)?)\\s*$/.exec(msg.caption ?? '')\n      : null;\n    if (trim && Number(trim[2]) > Number(trim[1])) {\n      out.start = Number(trim[1]);\n      out.end = Number(trim[2]);\n    } else if ((file.mime ?? '').startsWith('video/') && (msg.caption ?? '').trim()) {\n      out.brief = msg.caption.trim();\n    }\n  }\n}\nreturn { json: out };"
+          "jsCode": "const u = $json;\nconst out = { kind: 'ignore' };\nif (u.callback_query) {\n  const q = u.callback_query;\n  const m = /^(tpl|a|r|x|s|d|n|p|f|m|u|e):([a-z0-9_-]{1,40})$/.exec(q.data ?? '');\n  out.query_id = q.id;\n  out.chat_id = q.message?.chat?.id;\n  out.message_id = q.message?.message_id;\n  // a post's buttons carry the message ids of its photos, so a fit or a new caption keeps them\n  out.markup = q.message?.reply_markup;\n  out.query_data = q.data;\n  const argOk = m && (m[1] === 'tpl'\n    || (m[1] === 'p' ? ['cedit', 'cclear', 'medit', 'mclear', 'pedit', 'pclear'].includes(m[2])\n      : m[1] === 'f' ? /^\\d{1,15}-\\d{1,2}-(crop|white|blur)-\\d{1,15}$/.test(m[2])\n      : m[1] === 'u' ? /^\\d{1,15}-\\d{1,20}$/.test(m[2])\n      : /^\\d{1,15}$/.test(m[2])));\n  if (argOk && out.chat_id) {\n    out.kind = m[1];\n    out.arg = m[2];\n  }\n} else if (u.message) {\n  const msg = u.message;\n  out.chat_id = msg.chat.id;\n  out.message_id = msg.message_id;\n  const text = (msg.text ?? '').trim();\n  const command = {\n    '/go': 'go', '/clear': 'clear', '/videos': 'videos', '/prompt': 'prompt', '/ready': 'ready', '/start': 'start',\n    'Матеріал готовий': 'ready', 'Монтувати': 'go',\n    'Викласти відео': 'video', 'Викласти пост': 'post', 'Назад': 'menu', 'Підготувати пост': 'postgo',\n    'Змонтувати': 'montage', 'Готове відео': 'own', 'Підготувати Reel': 'owngo',\n  }[text.split('@')[0]];\n  const replyTo = msg.reply_to_message;\n  const requested = !replyTo?.from?.is_bot ? null\n    : (replyTo.text ?? '').startsWith('Відповідай на це повідомлення своїми інструкціями для підписів і хештегів') ? 'caption_instructions'\n    : (replyTo.text ?? '').startsWith('Відповідай на це повідомлення своїми інструкціями для монтажу') ? 'montage_instructions'\n    : (replyTo.text ?? '').startsWith('Відповідай на це повідомлення своїми інструкціями для підписів постів і хештегів') ? 'post_caption_instructions' : null;\n  const isInstructions = requested && msg.text;\n  const musicFor = replyTo?.from?.is_bot ? /^Музика для Reel (\\d{1,15})\\./.exec(replyTo.text ?? '') : null;\n  const changeFor = replyTo?.from?.is_bot ? /^Правки для Reel (\\d{1,15})\\./.exec(replyTo.text ?? '') : null;\n  const doc = msg.document;\n  let file;\n  if (msg.photo) file = { id: msg.photo.at(-1).file_id, ext: 'jpg' };\n  else if (msg.video) file = { id: msg.video.file_id, name: msg.video.file_name, mime: msg.video.mime_type ?? 'video/mp4' };\n  else if (doc && /^(image|video)\\//.test(doc.mime_type ?? '')) file = { id: doc.file_id, name: doc.file_name, mime: doc.mime_type };\n  if (command) {\n    out.kind = command;\n    // the montage is always made by the model; the other templates stay on the server, out of the bot\n    if (command === 'go') out.arg = 'ai';\n    if (command === 'postgo') out.arg = 'post';\n    if (command === 'owngo') out.arg = 'own';\n  } else if (isInstructions) {\n    out.kind = 'setprompt';\n    out.key = requested;\n    out.text = text;\n  } else if (changeFor && text) {\n    out.kind = 'change';\n    out.arg = changeFor[1];\n    out.text = text;\n  } else if (musicFor && text) {\n    out.kind = 'music';\n    out.arg = musicFor[1];\n    out.text = text.slice(0, 100);\n  } else if (text && !text.startsWith('/')) {\n    out.kind = 'brief';\n    out.text = text;\n  } else if (file) {\n    const fromName = /\\.([A-Za-z0-9]{1,5})$/.exec(file.name ?? '')?.[1];\n    const ext = (file.ext ?? fromName ?? file.mime.split('/')[1]).toLowerCase();\n    out.kind = 'file';\n    out.file_id = file.id;\n    out.ext = ext === 'quicktime' ? 'mov' : ext;\n    const trim = (file.mime ?? '').startsWith('video/')\n      ? /^\\s*(\\d+(?:\\.\\d+)?)\\s*-\\s*(\\d+(?:\\.\\d+)?)\\s*$/.exec(msg.caption ?? '')\n      : null;\n    if (trim && Number(trim[2]) > Number(trim[1])) {\n      out.start = Number(trim[1]);\n      out.end = Number(trim[2]);\n    } else if ((file.mime ?? '').startsWith('video/') && (msg.caption ?? '').trim()) {\n      out.brief = msg.caption.trim();\n    }\n  }\n}\nreturn { json: out };"
         }
       },
       {
@@ -89,8 +89,8 @@
         ],
         "parameters": {
           "mode": "expression",
-          "numberOutputs": 26,
-          "output": "={{ ['file', 'go', 'clear', 'videos', 'tpl', 'r', 'a', 'x', 's', 'd', 'n', 'prompt', 'p', 'setprompt', 'ignore', 'ready', 'brief', 'start', 'video', 'post', 'menu', 'postgo', 'f', 'm', 'u', 'music'].indexOf($json.kind) }}"
+          "numberOutputs": 31,
+          "output": "={{ ['file', 'go', 'clear', 'videos', 'tpl', 'r', 'a', 'x', 's', 'd', 'n', 'prompt', 'p', 'setprompt', 'ignore', 'ready', 'brief', 'start', 'video', 'post', 'menu', 'postgo', 'f', 'm', 'u', 'music', 'e', 'change', 'montage', 'own', 'owngo'].indexOf($json.kind) }}"
         }
       },
       {
@@ -107,7 +107,7 @@
           "operation": "answerQuery",
           "queryId": "={{ $json.query_id }}",
           "additionalFields": {
-            "text": "={{ ['tpl', 'n'].includes($json.kind) ? 'Rendering...' : '' }}"
+            "text": "={{ ['tpl', 'n'].includes($json.kind) ? 'Монтую...' : '' }}"
           }
         },
         "credentials": {
@@ -171,7 +171,7 @@
         "parameters": {
           "operation": "sendMessage",
           "chatId": "={{ $('Parse').first().json.chat_id }}",
-          "text": "={{ ('File not accepted: ' + String($json.error?.message ?? $json.error ?? 'unknown error').slice(0, 300)).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}",
+          "text": "={{ ('Файл не прийнято: ' + String($json.error?.message ?? $json.error ?? 'невідома помилка').slice(0, 300)).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}",
           "additionalFields": {
             "appendAttribution": false,
             "parse_mode": "HTML"
@@ -214,7 +214,7 @@
           "options": {},
           "sendBody": true,
           "specifyBody": "json",
-          "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, text: $json.role === 'sound' ? 'Music: ' + $json.seconds + ' s. Next, if you like: an example Reel to take ideas from, a text with your wishes (what to write on the video and where), then Монтувати.' : 'Example: ' + $json.seconds + ' s. Next, if you like: a text with your wishes, then Монтувати.', reply_markup: { keyboard: [[{ text: 'Матеріал готовий' }, { text: 'Монтувати' }], [{ text: 'Назад' }]], resize_keyboard: true, is_persistent: true } }) }}"
+          "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, text: $json.role === 'sound' ? 'Музика: ' + $json.seconds + ' с. Далі за бажанням: приклад Reel, з якого брати ідеї, і текст із побажаннями (що написати на відео і де). Потім натисни Монтувати.' : 'Приклад: ' + $json.seconds + ' с. Далі за бажанням: текст із побажаннями. Потім натисни Монтувати.', reply_markup: { keyboard: [[{ text: 'Матеріал готовий' }, { text: 'Монтувати' }], [{ text: 'Назад' }]], resize_keyboard: true, is_persistent: true } }) }}"
         }
       },
       {
@@ -248,7 +248,7 @@
           "options": {},
           "sendBody": true,
           "specifyBody": "json",
-          "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, text: 'Material: ' + $json.photos + ' photos, ' + $json.clips + ' videos. Now send the video with the music; then, if you like, an example Reel and a text with your wishes. Then press Монтувати.', reply_markup: { keyboard: [[{ text: 'Матеріал готовий' }, { text: 'Монтувати' }], [{ text: 'Назад' }]], resize_keyboard: true, is_persistent: true } }) }}"
+          "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, text: 'Матеріал: ' + $json.photos + ' фото, ' + $json.clips + ' відео. Тепер надішли відео з музикою; потім за бажанням приклад Reel і текст із побажаннями. Потім натисни Монтувати.', reply_markup: { keyboard: [[{ text: 'Матеріал готовий' }, { text: 'Монтувати' }], [{ text: 'Назад' }]], resize_keyboard: true, is_persistent: true } }) }}"
         }
       },
       {
@@ -263,7 +263,7 @@
         "parameters": {
           "operation": "sendMessage",
           "chatId": "={{ $('Parse').first().json.chat_id }}",
-          "text": "={{ String($json.error?.message ?? $json.error ?? 'unknown error').slice(0, 300).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}",
+          "text": "={{ String($json.error?.message ?? $json.error ?? 'невідома помилка').slice(0, 300).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}",
           "additionalFields": {
             "appendAttribution": false,
             "parse_mode": "HTML"
@@ -307,7 +307,7 @@
         "parameters": {
           "operation": "sendMessage",
           "chatId": "={{ $('Parse').first().json.chat_id }}",
-          "text": "={{ 'Text saved: the montage or the post caption will follow it.' }}",
+          "text": "={{ 'Текст збережено: монтаж або підпис поста його врахує.' }}",
           "additionalFields": {
             "appendAttribution": false
           }
@@ -334,7 +334,7 @@
           "options": {},
           "sendBody": true,
           "specifyBody": "json",
-          "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, text: 'Choose what to make.', reply_markup: { keyboard: [[{ text: 'Викласти відео' }, { text: 'Викласти пост' }]], resize_keyboard: true, is_persistent: true } }) }}"
+          "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, text: 'Обери, що зробити.', reply_markup: { keyboard: [[{ text: 'Викласти відео' }, { text: 'Викласти пост' }]], resize_keyboard: true, is_persistent: true } }) }}"
         }
       },
       {
@@ -352,7 +352,43 @@
           "options": {},
           "sendBody": true,
           "specifyBody": "json",
-          "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, text: 'Send photos and videos for the Reel, then press Матеріал готовий. After it: the video with the music, optionally an example Reel and a text with your wishes, then Монтувати.', reply_markup: { keyboard: [[{ text: 'Матеріал готовий' }, { text: 'Монтувати' }], [{ text: 'Назад' }]], resize_keyboard: true, is_persistent: true } }) }}"
+          "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, text: 'Надішли фото й відео для Reel, потім натисни Матеріал готовий. Після цього: відео з музикою, за бажанням приклад Reel і текст із побажаннями, потім Монтувати.', reply_markup: { keyboard: [[{ text: 'Матеріал готовий' }, { text: 'Монтувати' }], [{ text: 'Назад' }]], resize_keyboard: true, is_persistent: true } }) }}"
+        }
+      },
+      {
+        "id": "384ca8ae-9574-564d-86ca-f7bfde6b49b1",
+        "name": "Send Video Menu",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          900,
+          -880
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "=http://tg-proxy:8080/sendMessage",
+          "options": {},
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, text: 'Змонтувати Reel з фото й відео чи викласти готове відео?', reply_markup: { keyboard: [[{ text: 'Змонтувати' }, { text: 'Готове відео' }], [{ text: 'Назад' }]], resize_keyboard: true, is_persistent: true } }) }}"
+        }
+      },
+      {
+        "id": "f1b9e7b7-5579-5b7c-88ab-358b6a40b4df",
+        "name": "Send Own Help",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          900,
+          -1440
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "=http://tg-proxy:8080/sendMessage",
+          "options": {},
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, text: 'Надішли готове відео, краще файлом, щоб Telegram його не стискав. За бажанням текст для підпису: кого позначити (@username) і що сказати. Потім натисни Підготувати Reel.', reply_markup: { keyboard: [[{ text: 'Підготувати Reel' }], [{ text: 'Назад' }]], resize_keyboard: true, is_persistent: true } }) }}"
         }
       },
       {
@@ -370,7 +406,7 @@
           "options": {},
           "sendBody": true,
           "specifyBody": "json",
-          "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, text: 'Send the photos for the post, as files for full quality: one makes a post, several (up to 10) a carousel. Then, if you like, a text: who to tag (@username) and what to say. Then press Підготувати пост.', reply_markup: { keyboard: [[{ text: 'Підготувати пост' }], [{ text: 'Назад' }]], resize_keyboard: true, is_persistent: true } }) }}"
+          "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, text: 'Надішли фото для поста файлами, щоб зберегти повну якість: одне фото — пост, кілька (до 10) — карусель. Потім за бажанням текст: кого позначити (@username) і що сказати. Потім натисни Підготувати пост.', reply_markup: { keyboard: [[{ text: 'Підготувати пост' }], [{ text: 'Назад' }]], resize_keyboard: true, is_persistent: true } }) }}"
         }
       },
       {
@@ -415,7 +451,7 @@
         "parameters": {
           "operation": "sendMessage",
           "chatId": "={{ $('Parse').first().json.chat_id }}",
-          "text": "={{ 'Cannot make a post: ' + $json.post_problem + '.' }}",
+          "text": "={{ 'Не вдається зробити пост: ' + $json.post_problem + '.' }}",
           "additionalFields": {
             "appendAttribution": false
           }
@@ -439,7 +475,85 @@
         "parameters": {
           "operation": "sendMessage",
           "chatId": "={{ $('Parse').first().json.chat_id }}",
-          "text": "={{ 'Preparing the post.' }}",
+          "text": "={{ 'Готую пост.' }}",
+          "additionalFields": {
+            "appendAttribution": false
+          }
+        },
+        "credentials": {
+          "telegramApi": {
+            "id": "reelsTelegram0001",
+            "name": "Telegram local"
+          }
+        }
+      },
+      {
+        "id": "80c7fe36-ded9-52e1-b13c-ef4306a9d468",
+        "name": "Own Inbox",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          900,
+          -1600
+        ],
+        "parameters": {
+          "method": "GET",
+          "url": "=http://renderer:8000/inbox/{{ $json.chat_id }}",
+          "options": {}
+        }
+      },
+      {
+        "id": "d4a02db9-b228-524d-8373-3748e99a793c",
+        "name": "Can Own",
+        "type": "n8n-nodes-base.switch",
+        "typeVersion": 3.2,
+        "position": [
+          1010,
+          -1600
+        ],
+        "parameters": {
+          "mode": "expression",
+          "numberOutputs": 2,
+          "output": "={{ $json.own_video_problem ? 0 : 1 }}"
+        }
+      },
+      {
+        "id": "f94f0f44-5a51-5217-9dd0-436fe70878fc",
+        "name": "Send Cannot Own",
+        "type": "n8n-nodes-base.telegram",
+        "typeVersion": 1.2,
+        "position": [
+          1120,
+          -1680
+        ],
+        "parameters": {
+          "operation": "sendMessage",
+          "chatId": "={{ $('Parse').first().json.chat_id }}",
+          "text": "={{ 'Не вдається підготувати Reel: ' + $json.own_video_problem + '.' }}",
+          "additionalFields": {
+            "appendAttribution": false
+          }
+        },
+        "credentials": {
+          "telegramApi": {
+            "id": "reelsTelegram0001",
+            "name": "Telegram local"
+          }
+        }
+      },
+      {
+        "id": "ae16f427-3d9a-5fc4-9940-250cf205c73d",
+        "name": "Send Preparing Own",
+        "type": "n8n-nodes-base.telegram",
+        "typeVersion": 1.2,
+        "position": [
+          1120,
+          -1520
+        ],
+        "parameters": {
+          "operation": "sendMessage",
+          "chatId": "={{ $('Parse').first().json.chat_id }}",
+          "text": "={{ 'Готую Reel.' }}",
           "additionalFields": {
             "appendAttribution": false
           }
@@ -496,7 +610,7 @@
           "options": {},
           "sendBody": true,
           "specifyBody": "json",
-          "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, text: !$json.count ? 'No files yet. Send photos or videos first.' : 'The montage needs 1 to 12 photos or videos, then Матеріал готовий and the video with the music. Files now: ' + $json.count + '.', reply_markup: { keyboard: [[{ text: 'Матеріал готовий' }, { text: 'Монтувати' }], [{ text: 'Назад' }]], resize_keyboard: true, is_persistent: true } }) }}"
+          "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, text: !$json.count ? 'Файлів ще немає. Спершу надішли фото або відео.' : 'Для монтажу потрібно від 1 до 12 фото або відео, потім Матеріал готовий і відео з музикою. Файлів зараз: ' + $json.count + '.', reply_markup: { keyboard: [[{ text: 'Матеріал готовий' }, { text: 'Монтувати' }], [{ text: 'Назад' }]], resize_keyboard: true, is_persistent: true } }) }}"
         }
       },
       {
@@ -514,7 +628,7 @@
           "options": {},
           "sendBody": true,
           "specifyBody": "json",
-          "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, text: 'Making the montage, it takes a few minutes.', reply_markup: { keyboard: [[{ text: 'Матеріал готовий' }, { text: 'Монтувати' }], [{ text: 'Назад' }]], resize_keyboard: true, is_persistent: true } }) }}"
+          "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, text: 'Монтую, це займе кілька хвилин.', reply_markup: { keyboard: [[{ text: 'Матеріал готовий' }, { text: 'Монтувати' }], [{ text: 'Назад' }]], resize_keyboard: true, is_persistent: true } }) }}"
         }
       },
       {
@@ -547,7 +661,7 @@
           "options": {},
           "sendBody": true,
           "specifyBody": "json",
-          "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, text: 'Cleared. Send the material for the next Reel.', reply_markup: { keyboard: [[{ text: 'Матеріал готовий' }, { text: 'Монтувати' }], [{ text: 'Назад' }]], resize_keyboard: true, is_persistent: true } }) }}"
+          "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, text: 'Очищено. Надсилай матеріал для наступного Reel.', reply_markup: { keyboard: [[{ text: 'Матеріал готовий' }, { text: 'Монтувати' }], [{ text: 'Назад' }]], resize_keyboard: true, is_persistent: true } }) }}"
         }
       },
       {
@@ -580,7 +694,7 @@
           "options": {},
           "sendBody": true,
           "specifyBody": "json",
-          "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, text: $json.outputs.length ? 'Videos on the server:' : 'No videos on the server.', reply_markup: { inline_keyboard: $json.outputs.map((o) => [{ text: 'Send ' + o.job_id + ' (' + o.size_mb + ' MB)', callback_data: 's:' + o.job_id }, { text: 'Delete ' + o.job_id, callback_data: 'd:' + o.job_id }]) } }) }}"
+          "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, text: $json.outputs.length ? 'Відео на сервері:' : 'На сервері немає відео.', reply_markup: { inline_keyboard: $json.outputs.map((o) => [{ text: 'Надіслати ' + o.job_id + ' (' + o.size_mb + ' МБ)', callback_data: 's:' + o.job_id }, { text: 'Видалити ' + o.job_id, callback_data: 'd:' + o.job_id }]) } }) }}"
         }
       },
       {
@@ -650,7 +764,7 @@
           "options": {},
           "sendBody": true,
           "specifyBody": "json",
-          "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, text: 'Deleted video ' + $('Parse').first().json.arg + '.', reply_markup: { keyboard: [[{ text: 'Матеріал готовий' }, { text: 'Монтувати' }], [{ text: 'Назад' }]], resize_keyboard: true, is_persistent: true } }) }}"
+          "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, text: 'Відео ' + $('Parse').first().json.arg + ' видалено.', reply_markup: { keyboard: [[{ text: 'Матеріал готовий' }, { text: 'Монтувати' }], [{ text: 'Назад' }]], resize_keyboard: true, is_persistent: true } }) }}"
         }
       },
       {
@@ -706,8 +820,8 @@
         ],
         "parameters": {
           "mode": "expression",
-          "numberOutputs": 3,
-          "output": "={{ ({ ai: 1, post: 2 })[$('Parse').first().json.arg] ?? 0 }}"
+          "numberOutputs": 4,
+          "output": "={{ ({ ai: 1, post: 2, own: 3 })[$('Parse').first().json.arg] ?? 0 }}"
         }
       },
       {
@@ -722,6 +836,22 @@
         "parameters": {
           "method": "POST",
           "url": "=http://renderer:8000/posts/{{ $json.job_id }}/prepare",
+          "options": {}
+        },
+        "onError": "continueErrorOutput"
+      },
+      {
+        "id": "06915157-d5a5-5cc6-b1fd-90e28ef39895",
+        "name": "Prepare Own",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          1340,
+          380
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "=http://renderer:8000/reels/{{ $json.job_id }}/prepare",
           "options": {}
         },
         "onError": "continueErrorOutput"
@@ -760,7 +890,7 @@
           "operation": "executeQuery",
           "query": "UPDATE reels.jobs SET status = 'failed' WHERE id = $1",
           "options": {
-            "queryReplacement": "={{ [['tpl', 'go', 'postgo'].includes($('Parse').first().json.kind) ? $('Create Job').first().json.id : 0] }}"
+            "queryReplacement": "={{ [['tpl', 'go', 'postgo', 'owngo'].includes($('Parse').first().json.kind) ? $('Create Job').first().json.id : 0] }}"
           }
         },
         "credentials": {
@@ -782,7 +912,7 @@
         "parameters": {
           "operation": "sendMessage",
           "chatId": "={{ $('Parse').first().json.chat_id }}",
-          "text": "={{ ('Failed: ' + String($json.error?.message ?? $json.error ?? 'unknown error').slice(0, 500)).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}",
+          "text": "={{ ('Помилка: ' + String($json.error?.message ?? $json.error ?? 'невідома помилка').slice(0, 500)).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}",
           "additionalFields": {
             "appendAttribution": false,
             "parse_mode": "HTML"
@@ -902,7 +1032,7 @@
           },
           "sendBody": true,
           "specifyBody": "json",
-          "jsonBody": "={{ JSON.stringify({\n  model: '__ANTHROPIC_MODEL__',\n  max_tokens: 16000,\n  system: $('Prompt Text').first().json.data + ($json.value\n    ? '\\n\\nInstructions from the account owner. Follow them over the guidance above, except the hard limits. '\n      + 'They may be written in any language; that alone does not change the language of the caption.\\n' + $json.value\n    : ''),\n  output_config: { effort: 'high', format: { type: 'json_schema', schema: {\n    type: 'object',\n    properties: { caption: { type: 'string' }, hashtags: { type: 'array', items: { type: 'string' } } },\n    required: ['caption', 'hashtags'],\n    additionalProperties: false,\n  } } },\n  messages: [{ role: 'user', content: [\n    ...$('Previews').first().json.images.map((data) => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data } })),\n    { type: 'text', text: ($('Previews').first().json.post\n      ? 'These are the photos of the post, in order. Write the caption.'\n        + ($('Previews').first().json.brief ? '\\n\\nThe owner\\'s wishes for this post:\\n' + $('Previews').first().json.brief : '')\n      : 'These are the photos used in the Reel, in order. Write the caption.')\n      + ($('Parse').first().json.kind === 'r' && $('Next Attempt').first().json.caption\n        ? '\\n\\nThe owner asked for a new caption instead of this one:\\n' + $('Next Attempt').first().json.caption\n          + '\\n\\nWrite a clearly different caption: another hook, another angle and other words. Do not reuse its sentences, '\n          + 'and change at least half of the hashtags. Keep every @username the wishes ask for.'\n        : '') },\n  ] }],\n}) }}",
+          "jsonBody": "={{ JSON.stringify({\n  model: '__ANTHROPIC_MODEL__',\n  max_tokens: 16000,\n  system: $('Prompt Text').first().json.data + ($json.value\n    ? '\\n\\nInstructions from the account owner. Follow them over the guidance above, except the hard limits. '\n      + 'They may be written in any language; that alone does not change the language of the caption.\\n' + $json.value\n    : ''),\n  output_config: { effort: 'high', format: { type: 'json_schema', schema: {\n    type: 'object',\n    properties: { caption: { type: 'string' }, hashtags: { type: 'array', items: { type: 'string' } } },\n    required: ['caption', 'hashtags'],\n    additionalProperties: false,\n  } } },\n  messages: [{ role: 'user', content: [\n    ...$('Previews').first().json.images.map((data) => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data } })),\n    { type: 'text', text: ($('Previews').first().json.post\n      ? 'These are the photos of the post, in order. Write the caption.'\n        + ($('Previews').first().json.brief ? '\\n\\nThe owner\\'s wishes for this post:\\n' + $('Previews').first().json.brief : '')\n      : $('Previews').first().json.own_video\n      ? 'These are frames of the Reel, in order. Write the caption.'\n        + ($('Previews').first().json.brief ? '\\n\\nThe owner\\'s wishes for this Reel:\\n' + $('Previews').first().json.brief : '')\n      : 'These are the photos used in the Reel, in order. Write the caption.')\n      + ($('Parse').first().json.kind === 'r' && $('Next Attempt').first().json.caption\n        ? '\\n\\nThe owner asked for a new caption instead of this one:\\n' + $('Next Attempt').first().json.caption\n          + '\\n\\nWrite a clearly different caption: another hook, another angle and other words. Do not reuse its sentences, '\n          + 'and change at least half of the hashtags. Keep every @username the wishes ask for.'\n        : '') },\n  ] }],\n}) }}",
           "options": {
             "timeout": 180000
           }
@@ -926,7 +1056,7 @@
         ],
         "parameters": {
           "mode": "runOnceForEachItem",
-          "jsCode": "const res = $json;\nlet caption;\nif (res.error) {\n  caption = 'Caption unavailable: ' + String(res.error.message ?? JSON.stringify(res.error)).slice(0, 300);\n} else if (res.stop_reason === 'refusal') {\n  caption = 'Caption unavailable: the model declined the request.';\n} else {\n  try {\n    const data = JSON.parse(res.content.find((b) => b.type === 'text').text);\n    const tags = data.hashtags\n      .map((t) => '#' + t.replace(/^#+/, '').replace(/\\s+/g, ''))\n      .filter((t) => t.length > 1)\n      .slice(0, 15)\n      .join(' ');\n    caption = (data.caption.slice(0, 2200 - tags.length - 2) + '\\n\\n' + tags).trim();\n  } catch (e) {\n    caption = 'Caption unavailable: unexpected model response (' + res.stop_reason + ').';\n  }\n}\nreturn { json: { job_id: $('Previews').first().json.job_id, caption } };"
+          "jsCode": "const res = $json;\nlet caption;\nif (res.error) {\n  caption = 'Підпис недоступний: ' + String(res.error.message ?? JSON.stringify(res.error)).slice(0, 300);\n} else if (res.stop_reason === 'refusal') {\n  caption = 'Підпис недоступний: модель відмовилась виконати запит.';\n} else {\n  try {\n    const data = JSON.parse(res.content.find((b) => b.type === 'text').text);\n    const tags = data.hashtags\n      .map((t) => '#' + t.replace(/^#+/, '').replace(/\\s+/g, ''))\n      .filter((t) => t.length > 1)\n      .slice(0, 15)\n      .join(' ');\n    caption = (data.caption.slice(0, 2200 - tags.length - 2) + '\\n\\n' + tags).trim();\n  } catch (e) {\n    caption = 'Підпис недоступний: неочікувана відповідь моделі (' + res.stop_reason + ').';\n  }\n}\nreturn { json: { job_id: $('Previews').first().json.job_id, caption } };"
         }
       },
       {
@@ -963,8 +1093,8 @@
         ],
         "parameters": {
           "mode": "expression",
-          "numberOutputs": 4,
-          "output": "={{ ($('Previews').first().json.post ? 2 : 0) + ($('Parse').first().json.kind === 'r' ? 1 : 0) }}"
+          "numberOutputs": 6,
+          "output": "={{ ($('Previews').first().json.post ? 2 : $('Previews').first().json.own_video ? 4 : 0) + ($('Parse').first().json.kind === 'r' ? 1 : 0) }}"
         }
       },
       {
@@ -995,7 +1125,9 @@
           "operation": "sendVideo",
           "chatId": "={{ $('Parse').first().json.chat_id }}",
           "file": "=file://{{ $('Send Video Copy').first().json.path }}",
-          "additionalFields": {}
+          "additionalFields": {
+            "caption": "={{ $('Beats').isExecuted ? 'Звук з ' + Math.floor($('Beats').first().json.sound_start / 60) + ':' + String(Math.floor($('Beats').first().json.sound_start % 60)).padStart(2, '0') + ' твого відео з музикою.' : '' }}"
+          }
         },
         "credentials": {
           "telegramApi": {
@@ -1028,13 +1160,13 @@
                 "row": {
                   "buttons": [
                     {
-                      "text": "Approve",
+                      "text": "Опублікувати",
                       "additionalFields": {
                         "callback_data": "=a:{{ $('Save Caption').first().json.job_id }}"
                       }
                     },
                     {
-                      "text": "Reject",
+                      "text": "Відхилити",
                       "additionalFields": {
                         "callback_data": "=x:{{ $('Save Caption').first().json.job_id }}"
                       }
@@ -1046,7 +1178,7 @@
                 "row": {
                   "buttons": [
                     {
-                      "text": "Regenerate caption",
+                      "text": "Новий підпис",
                       "additionalFields": {
                         "callback_data": "=r:{{ $('Save Caption').first().json.job_id }}"
                       }
@@ -1058,9 +1190,15 @@
                 "row": {
                   "buttons": [
                     {
-                      "text": "Next variant",
+                      "text": "Інший варіант",
                       "additionalFields": {
                         "callback_data": "=n:{{ $('Save Caption').first().json.job_id }}"
+                      }
+                    },
+                    {
+                      "text": "Правки",
+                      "additionalFields": {
+                        "callback_data": "=e:{{ $('Save Caption').first().json.job_id }}"
                       }
                     }
                   ]
@@ -1070,7 +1208,7 @@
                 "row": {
                   "buttons": [
                     {
-                      "text": "Music",
+                      "text": "Музика",
                       "additionalFields": {
                         "callback_data": "=m:{{ $('Save Caption').first().json.job_id }}"
                       }
@@ -1110,13 +1248,13 @@
                 "row": {
                   "buttons": [
                     {
-                      "text": "Approve",
+                      "text": "Опублікувати",
                       "additionalFields": {
                         "callback_data": "=a:{{ $('Save Caption').first().json.job_id }}"
                       }
                     },
                     {
-                      "text": "Reject",
+                      "text": "Відхилити",
                       "additionalFields": {
                         "callback_data": "=x:{{ $('Save Caption').first().json.job_id }}"
                       }
@@ -1128,7 +1266,7 @@
                 "row": {
                   "buttons": [
                     {
-                      "text": "Regenerate caption",
+                      "text": "Новий підпис",
                       "additionalFields": {
                         "callback_data": "=r:{{ $('Save Caption').first().json.job_id }}"
                       }
@@ -1140,9 +1278,15 @@
                 "row": {
                   "buttons": [
                     {
-                      "text": "Next variant",
+                      "text": "Інший варіант",
                       "additionalFields": {
                         "callback_data": "=n:{{ $('Save Caption').first().json.job_id }}"
+                      }
+                    },
+                    {
+                      "text": "Правки",
+                      "additionalFields": {
+                        "callback_data": "=e:{{ $('Save Caption').first().json.job_id }}"
                       }
                     }
                   ]
@@ -1152,7 +1296,7 @@
                 "row": {
                   "buttons": [
                     {
-                      "text": "Music",
+                      "text": "Музика",
                       "additionalFields": {
                         "callback_data": "=m:{{ $('Save Caption').first().json.job_id }}"
                       }
@@ -1194,6 +1338,185 @@
         }
       },
       {
+        "id": "68659182-2624-5910-b5e9-1875e734e18e",
+        "name": "Send Own Video Copy",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          2990,
+          1200
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "=http://renderer:8000/outputs/{{ $('Save Caption').first().json.job_id }}/copies",
+          "options": {}
+        }
+      },
+      {
+        "id": "8cdafc24-154d-5034-aeee-3926a79dcc2d",
+        "name": "Send Own Video",
+        "type": "n8n-nodes-base.telegram",
+        "typeVersion": 1.2,
+        "position": [
+          3100,
+          1120
+        ],
+        "parameters": {
+          "operation": "sendVideo",
+          "chatId": "={{ $('Parse').first().json.chat_id }}",
+          "file": "=file://{{ $('Send Own Video Copy').first().json.path }}",
+          "additionalFields": {}
+        },
+        "credentials": {
+          "telegramApi": {
+            "id": "reelsTelegram0001",
+            "name": "Telegram local"
+          }
+        }
+      },
+      {
+        "id": "4568acad-00a8-5cd1-9da6-e025ba9a61d2",
+        "name": "Send Own Caption",
+        "type": "n8n-nodes-base.telegram",
+        "typeVersion": 1.2,
+        "position": [
+          3320,
+          1120
+        ],
+        "parameters": {
+          "operation": "sendMessage",
+          "chatId": "={{ $('Parse').first().json.chat_id }}",
+          "text": "={{ $('Save Caption').first().json.caption.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}",
+          "additionalFields": {
+            "appendAttribution": false,
+            "parse_mode": "HTML"
+          },
+          "replyMarkup": "inlineKeyboard",
+          "inlineKeyboard": {
+            "rows": [
+              {
+                "row": {
+                  "buttons": [
+                    {
+                      "text": "Опублікувати",
+                      "additionalFields": {
+                        "callback_data": "=a:{{ $('Save Caption').first().json.job_id }}"
+                      }
+                    },
+                    {
+                      "text": "Відхилити",
+                      "additionalFields": {
+                        "callback_data": "=x:{{ $('Save Caption').first().json.job_id }}"
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "row": {
+                  "buttons": [
+                    {
+                      "text": "Новий підпис",
+                      "additionalFields": {
+                        "callback_data": "=r:{{ $('Save Caption').first().json.job_id }}"
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "row": {
+                  "buttons": [
+                    {
+                      "text": "Музика",
+                      "additionalFields": {
+                        "callback_data": "=m:{{ $('Save Caption').first().json.job_id }}"
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        "credentials": {
+          "telegramApi": {
+            "id": "reelsTelegram0001",
+            "name": "Telegram local"
+          }
+        }
+      },
+      {
+        "id": "15e67bd8-28c5-5a94-88f7-cd145d151449",
+        "name": "Edit Own Caption",
+        "type": "n8n-nodes-base.telegram",
+        "typeVersion": 1.2,
+        "position": [
+          3100,
+          1280
+        ],
+        "parameters": {
+          "operation": "editMessageText",
+          "chatId": "={{ $('Parse').first().json.chat_id }}",
+          "messageId": "={{ $('Parse').first().json.message_id }}",
+          "text": "={{ $('Save Caption').first().json.caption }}",
+          "additionalFields": {},
+          "replyMarkup": "inlineKeyboard",
+          "inlineKeyboard": {
+            "rows": [
+              {
+                "row": {
+                  "buttons": [
+                    {
+                      "text": "Опублікувати",
+                      "additionalFields": {
+                        "callback_data": "=a:{{ $('Save Caption').first().json.job_id }}"
+                      }
+                    },
+                    {
+                      "text": "Відхилити",
+                      "additionalFields": {
+                        "callback_data": "=x:{{ $('Save Caption').first().json.job_id }}"
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "row": {
+                  "buttons": [
+                    {
+                      "text": "Новий підпис",
+                      "additionalFields": {
+                        "callback_data": "=r:{{ $('Save Caption').first().json.job_id }}"
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "row": {
+                  "buttons": [
+                    {
+                      "text": "Музика",
+                      "additionalFields": {
+                        "callback_data": "=m:{{ $('Save Caption').first().json.job_id }}"
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        "credentials": {
+          "telegramApi": {
+            "id": "reelsTelegram0001",
+            "name": "Telegram local"
+          }
+        }
+      },
+      {
         "id": "841734f5-44e9-553e-81f0-f5d01bde47c3",
         "name": "Send Album",
         "type": "n8n-nodes-base.httpRequest",
@@ -1226,7 +1549,7 @@
           "options": {},
           "sendBody": true,
           "specifyBody": "json",
-          "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, text: $('Save Caption').first().json.caption, reply_markup: { inline_keyboard: [...($('Previews').first().json.items).filter((i) => i.choices).map((i) => ['crop', 'white', 'blur'].map((f) => ({ text: (i.fit === f ? '• ' : '') + i.n + ': ' + ({ crop: 'Crop', white: 'White', blur: 'Blur' })[f], callback_data: 'f:' + String($('Save Caption').first().json.job_id) + '-' + i.n + '-' + f + '-' + ([].concat($('Send Album').first().json.result).map((m) => m.message_id))[i.n - 1] }))), [{ text: 'Publish', callback_data: 'a:' + String($('Save Caption').first().json.job_id) }, { text: 'Reject', callback_data: 'x:' + String($('Save Caption').first().json.job_id) }], [{ text: 'Regenerate caption', callback_data: 'r:' + String($('Save Caption').first().json.job_id) }]] } }) }}"
+          "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, text: $('Save Caption').first().json.caption, reply_markup: { inline_keyboard: [...($('Previews').first().json.items).filter((i) => i.choices).map((i) => ['crop', 'white', 'blur'].map((f) => ({ text: (i.fit === f ? '• ' : '') + i.n + ': ' + ({ crop: 'Обрізати', white: 'Білі поля', blur: 'Розмитий фон' })[f], callback_data: 'f:' + String($('Save Caption').first().json.job_id) + '-' + i.n + '-' + f + '-' + ([].concat($('Send Album').first().json.result).map((m) => m.message_id))[i.n - 1] }))), [{ text: 'Опублікувати', callback_data: 'a:' + String($('Save Caption').first().json.job_id) }, { text: 'Відхилити', callback_data: 'x:' + String($('Save Caption').first().json.job_id) }], [{ text: 'Новий підпис', callback_data: 'r:' + String($('Save Caption').first().json.job_id) }]] } }) }}"
         }
       },
       {
@@ -1337,7 +1660,7 @@
           "options": {},
           "sendBody": true,
           "specifyBody": "json",
-          "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, message_id: $('Parse').first().json.message_id, reply_markup: { inline_keyboard: $('Parse').first().json.markup.inline_keyboard.map((row) => row.map((b) => { const m = /^f:\\d+-(\\d+)-([a-z]+)-\\d+$/.exec(b.callback_data ?? ''); return m && m[1] === $('Parse').first().json.arg.split('-')[1] ? { ...b, text: (m[2] === $('Parse').first().json.arg.split('-')[2] ? '• ' : '') + m[1] + ': ' + ({ crop: 'Crop', white: 'White', blur: 'Blur' })[m[2]] } : b; })) } }) }}"
+          "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, message_id: $('Parse').first().json.message_id, reply_markup: { inline_keyboard: $('Parse').first().json.markup.inline_keyboard.map((row) => row.map((b) => { const m = /^f:\\d+-(\\d+)-([a-z]+)-\\d+$/.exec(b.callback_data ?? ''); return m && m[1] === $('Parse').first().json.arg.split('-')[1] ? { ...b, text: (m[2] === $('Parse').first().json.arg.split('-')[2] ? '• ' : '') + m[1] + ': ' + ({ crop: 'Обрізати', white: 'Білі поля', blur: 'Розмитий фон' })[m[2]] } : b; })) } }) }}"
         }
       },
       {
@@ -1352,7 +1675,7 @@
         "parameters": {
           "operation": "sendMessage",
           "chatId": "={{ $('Parse').first().json.chat_id }}",
-          "text": "={{ 'This is already published or rejected.' }}",
+          "text": "={{ 'Це вже опубліковано, відхилено або видалено за давністю.' }}",
           "additionalFields": {
             "appendAttribution": false
           }
@@ -1433,7 +1756,7 @@
           "options": {},
           "sendBody": true,
           "specifyBody": "json",
-          "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, text: 'Music for Reel ' + $('Search Audio').first().json.job_id + '. Now: ' + ($('Search Audio').first().json.selected ? $('Search Audio').first().json.selected.title + ' — ' + $('Search Audio').first().json.selected.artist : 'its own sound') + ($('Search Audio').first().json.tracks.length ? '' : '\\nNothing found.') + '\\nTap a track, or reply to this message with a name to search.', reply_markup: { inline_keyboard: [...($('Search Audio').first().json.tracks.map((t) => [{ text: (($('Search Audio').first().json.selected?.id === t.id ? '• ' : '') + t.title + ' — ' + t.artist + ' (' + Math.floor(t.duration_ms / 60000) + ':' + String(Math.floor(t.duration_ms / 1000) % 60).padStart(2, '0') + ')').slice(0, 64), callback_data: 'u:' + $('Search Audio').first().json.job_id + '-' + t.id }])), [{ text: ($('Search Audio').first().json.selected ? '' : '• ') + 'Own sound', callback_data: 'u:' + $('Search Audio').first().json.job_id + '-0' }]] } }) }}"
+          "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, text: 'Музика для Reel ' + $('Search Audio').first().json.job_id + '. Зараз: ' + ($('Search Audio').first().json.selected ? $('Search Audio').first().json.selected.title + ' — ' + $('Search Audio').first().json.selected.artist : 'власний звук') + ($('Search Audio').first().json.tracks.length ? '' : '\\nНічого не знайдено.') + '\\nОбери трек або відповідай на це повідомлення назвою для пошуку.', reply_markup: { inline_keyboard: [...($('Search Audio').first().json.tracks.map((t) => [{ text: (($('Search Audio').first().json.selected?.id === t.id ? '• ' : '') + t.title + ' — ' + t.artist + ' (' + Math.floor(t.duration_ms / 60000) + ':' + String(Math.floor(t.duration_ms / 1000) % 60).padStart(2, '0') + ')').slice(0, 64), callback_data: 'u:' + $('Search Audio').first().json.job_id + '-' + t.id }])), [{ text: ($('Search Audio').first().json.selected ? '' : '• ') + 'Власний звук', callback_data: 'u:' + $('Search Audio').first().json.job_id + '-0' }]] } }) }}"
         }
       },
       {
@@ -1470,7 +1793,7 @@
           "options": {},
           "sendBody": true,
           "specifyBody": "json",
-          "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, message_id: $('Parse').first().json.message_id, text: 'Music for Reel ' + $('Choose Audio').first().json.job_id + '. Now: ' + ($('Choose Audio').first().json.selected ? $('Choose Audio').first().json.selected.title + ' — ' + $('Choose Audio').first().json.selected.artist : 'its own sound') + (true ? '' : '\\nNothing found.') + '\\nTap a track, or reply to this message with a name to search.', reply_markup: { inline_keyboard: $('Parse').first().json.markup.inline_keyboard.map((row) => row.map((b) => ({ ...b, text: (b.callback_data === $('Parse').first().json.query_data ? '• ' : '') + b.text.replace(/^• /, '') }))) } }) }}"
+          "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, message_id: $('Parse').first().json.message_id, text: 'Музика для Reel ' + $('Choose Audio').first().json.job_id + '. Зараз: ' + ($('Choose Audio').first().json.selected ? $('Choose Audio').first().json.selected.title + ' — ' + $('Choose Audio').first().json.selected.artist : 'власний звук') + (true ? '' : '\\nНічого не знайдено.') + '\\nОбери трек або відповідай на це повідомлення назвою для пошуку.', reply_markup: { inline_keyboard: $('Parse').first().json.markup.inline_keyboard.map((row) => row.map((b) => ({ ...b, text: (b.callback_data === $('Parse').first().json.query_data ? '• ' : '') + b.text.replace(/^• /, '') }))) } }) }}"
         }
       },
       {
@@ -1507,8 +1830,8 @@
         ],
         "parameters": {
           "mode": "expression",
-          "numberOutputs": 2,
-          "output": "={{ $json.job_id ? 0 : 1 }}"
+          "numberOutputs": 3,
+          "output": "={{ !$json.job_id ? 1 : $('Parse').first().json.kind !== 'change' ? 0 : $json.template === 'ai' ? 2 : 1 }}"
         }
       },
       {
@@ -1540,7 +1863,7 @@
           "operation": "executeQuery",
           "query": "UPDATE reels.jobs SET template = $1 WHERE id = $2 RETURNING id AS job_id, template, caption",
           "options": {
-            "queryReplacement": "={{ [$json.template, $('Parse').first().json.arg] }}"
+            "queryReplacement": "={{ [$('Parse').first().json.kind === 'change' ? 'ai' : $json.template, $('Parse').first().json.arg] }}"
           }
         },
         "credentials": {
@@ -1599,7 +1922,9 @@
           "operation": "sendVideo",
           "chatId": "={{ $('Parse').first().json.chat_id }}",
           "file": "=file://{{ $('Send Variant Video Copy').first().json.path }}",
-          "additionalFields": {}
+          "additionalFields": {
+            "caption": "={{ $('Beats').isExecuted ? 'Звук з ' + Math.floor($('Beats').first().json.sound_start / 60) + ':' + String(Math.floor($('Beats').first().json.sound_start % 60)).padStart(2, '0') + ' твого відео з музикою.' : '' }}"
+          }
         },
         "credentials": {
           "telegramApi": {
@@ -1632,13 +1957,13 @@
                 "row": {
                   "buttons": [
                     {
-                      "text": "Approve",
+                      "text": "Опублікувати",
                       "additionalFields": {
                         "callback_data": "=a:{{ $('Set Variant').first().json.job_id }}"
                       }
                     },
                     {
-                      "text": "Reject",
+                      "text": "Відхилити",
                       "additionalFields": {
                         "callback_data": "=x:{{ $('Set Variant').first().json.job_id }}"
                       }
@@ -1650,7 +1975,7 @@
                 "row": {
                   "buttons": [
                     {
-                      "text": "Regenerate caption",
+                      "text": "Новий підпис",
                       "additionalFields": {
                         "callback_data": "=r:{{ $('Set Variant').first().json.job_id }}"
                       }
@@ -1662,9 +1987,15 @@
                 "row": {
                   "buttons": [
                     {
-                      "text": "Next variant",
+                      "text": "Інший варіант",
                       "additionalFields": {
                         "callback_data": "=n:{{ $('Set Variant').first().json.job_id }}"
+                      }
+                    },
+                    {
+                      "text": "Правки",
+                      "additionalFields": {
+                        "callback_data": "=e:{{ $('Set Variant').first().json.job_id }}"
                       }
                     }
                   ]
@@ -1674,7 +2005,7 @@
                 "row": {
                   "buttons": [
                     {
-                      "text": "Music",
+                      "text": "Музика",
                       "additionalFields": {
                         "callback_data": "=m:{{ $('Set Variant').first().json.job_id }}"
                       }
@@ -1683,6 +2014,30 @@
                 }
               }
             ]
+          }
+        },
+        "credentials": {
+          "telegramApi": {
+            "id": "reelsTelegram0001",
+            "name": "Telegram local"
+          }
+        }
+      },
+      {
+        "id": "ff693486-21d7-5dae-87e6-9793f2715ed3",
+        "name": "Send Changing",
+        "type": "n8n-nodes-base.telegram",
+        "typeVersion": 1.2,
+        "position": [
+          1340,
+          1860
+        ],
+        "parameters": {
+          "operation": "sendMessage",
+          "chatId": "={{ $('Parse').first().json.chat_id }}",
+          "text": "={{ 'Вношу правки...' }}",
+          "additionalFields": {
+            "appendAttribution": false
           }
         },
         "credentials": {
@@ -1705,6 +2060,129 @@
           "mode": "expression",
           "numberOutputs": 2,
           "output": "={{ $json.template === 'ai' ? 1 : 0 }}"
+        }
+      },
+      {
+        "id": "12787c38-f03f-5c62-8b12-bc7d62be5860",
+        "name": "Change Job",
+        "type": "n8n-nodes-base.postgres",
+        "typeVersion": 2.6,
+        "position": [
+          900,
+          1820
+        ],
+        "parameters": {
+          "operation": "executeQuery",
+          "query": "SELECT id AS job_id FROM reels.jobs WHERE id = $1 AND chat_id = $2 AND status = 'pending' AND template = 'ai'",
+          "options": {
+            "queryReplacement": "={{ [$json.arg, $json.chat_id] }}"
+          }
+        },
+        "credentials": {
+          "postgres": {
+            "id": "reelsPostgres0001",
+            "name": "Reels Postgres"
+          }
+        }
+      },
+      {
+        "id": "66a616a2-92ff-5bf1-9947-346dfdf5a9ac",
+        "name": "Has Change Job",
+        "type": "n8n-nodes-base.switch",
+        "typeVersion": 3.2,
+        "position": [
+          1120,
+          1820
+        ],
+        "parameters": {
+          "mode": "expression",
+          "numberOutputs": 2,
+          "output": "={{ $json.job_id ? 0 : 1 }}"
+        }
+      },
+      {
+        "id": "64e6c2a6-2a63-5601-aca4-d002a29cfcce",
+        "name": "Send Change Request",
+        "type": "n8n-nodes-base.telegram",
+        "typeVersion": 1.2,
+        "position": [
+          1340,
+          1820
+        ],
+        "parameters": {
+          "operation": "sendMessage",
+          "chatId": "={{ $('Parse').first().json.chat_id }}",
+          "text": "={{ 'Правки для Reel ' + $json.job_id + '. Відповідай на це повідомлення, що змінити у відео, будь-якою мовою.' }}",
+          "replyMarkup": "forceReply",
+          "forceReply": {
+            "force_reply": true
+          },
+          "additionalFields": {
+            "appendAttribution": false
+          }
+        },
+        "credentials": {
+          "telegramApi": {
+            "id": "reelsTelegram0001",
+            "name": "Telegram local"
+          }
+        }
+      },
+      {
+        "id": "014da57b-cd9c-504e-8013-162eb8c94712",
+        "name": "Daily",
+        "type": "n8n-nodes-base.scheduleTrigger",
+        "typeVersion": 1.2,
+        "position": [
+          220,
+          4100
+        ],
+        "parameters": {
+          "rule": {
+            "interval": [
+              {
+                "triggerAtHour": 4
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "488f9a3d-7d56-5251-b79c-03f40072a61b",
+        "name": "Delete Old Jobs",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          440,
+          4100
+        ],
+        "parameters": {
+          "method": "DELETE",
+          "url": "=http://renderer:8000/jobs?inactive_days=3",
+          "options": {}
+        }
+      },
+      {
+        "id": "9b40b57c-3c81-5b36-bf31-f38124027481",
+        "name": "Mark Expired",
+        "type": "n8n-nodes-base.postgres",
+        "typeVersion": 2.6,
+        "position": [
+          660,
+          4100
+        ],
+        "parameters": {
+          "operation": "executeQuery",
+          "query": "UPDATE reels.jobs SET status = 'expired' WHERE id = ANY(string_to_array($1, ',')::bigint[]) AND status = 'pending'",
+          "options": {
+            "queryReplacement": "={{ [$json.removed.join(',')] }}"
+          }
+        },
+        "credentials": {
+          "postgres": {
+            "id": "reelsPostgres0001",
+            "name": "Reels Postgres"
+          }
         }
       },
       {
@@ -1909,7 +2387,7 @@
           },
           "sendBody": true,
           "specifyBody": "json",
-          "jsonBody": "={{ JSON.stringify({\n  model: '__ANTHROPIC_MODEL__',\n  max_tokens: 16000,\n  thinking: { type: 'adaptive' },\n  system: $('Montage Prompt Text').first().json.data + ($('Montage Instructions').first().json.value\n    ? '\\n\\nInstructions from the account owner for every Reel. Follow them over the guidance above, '\n      + 'except the hard rules on timing and overlap.\\n' + $('Montage Instructions').first().json.value\n    : ''),\n  output_config: { effort: 'high', format: { type: 'json_schema', schema: {\n    type: 'object',\n    properties: {\n      idea: { type: 'string' },\n      first: { type: 'object', properties: {\n        item: { type: 'integer' },\n        clip_start: { type: 'number' },\n        frame: {\n          type: 'object',\n          properties: {\n            zoom: { type: 'number' }, x: { type: 'number' }, y: { type: 'number' },\n            move: { type: 'string', enum: ['hold', 'in', 'out'] },\n          },\n          required: ['zoom', 'x', 'y', 'move'],\n          additionalProperties: false,\n        },\n      }, required: ['item', 'clip_start', 'frame'], additionalProperties: false },\n      switches: { type: 'array', items: {\n        type: 'object',\n        properties: {\n          time: { type: 'number' },\n          base: { type: 'string', enum: ['none', 'cut', 'fade', 'slide', 'wipe', 'reveal', 'flash', 'blur', 'zoom', 'circle', 'whip', 'flip', 'split', 'slider'] },\n          overlays: { type: 'array', items: { type: 'string', enum: ['leak', 'glitch', 'punch', 'shake'] } },\n          ...{\n        item: { type: 'integer' },\n        clip_start: { type: 'number' },\n        frame: {\n          type: 'object',\n          properties: {\n            zoom: { type: 'number' }, x: { type: 'number' }, y: { type: 'number' },\n            move: { type: 'string', enum: ['hold', 'in', 'out'] },\n          },\n          required: ['zoom', 'x', 'y', 'move'],\n          additionalProperties: false,\n        },\n      },\n        },\n        required: ['time', 'base', 'overlays', ...['item', 'clip_start', 'frame']],\n        additionalProperties: false,\n      } },\n      texts: { type: 'array', items: {\n        type: 'object',\n        properties: {\n          text: { type: 'string' }, start: { type: 'number' }, end: { type: 'number' },\n          position: { type: 'string', enum: ['top', 'middle', 'bottom'] },\n          size: { type: 'string', enum: ['small', 'medium', 'large'] },\n        },\n        required: ['text', 'start', 'end', 'position', 'size'],\n        additionalProperties: false,\n      } },\n    },\n    required: ['idea', 'first', 'switches', 'texts'],\n    additionalProperties: false,\n  } } },\n  messages: [{ role: 'user', content: [\n    ...$('Montage Previews').first().json.items.flatMap((it) => [\n      { type: 'text', text: it.kind === 'photo' ? 'Item ' + it.item + ': photo'\n        : 'Item ' + it.item + ': clip, ' + it.seconds + ' s; frames ' + (1 / it.sheet_fps).toFixed(2)\n          + ' s apart, left to right, then top to bottom, from its start' },\n      { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: it.image } },\n    ]),\n    { type: 'text', text: 'Sound analysis:\\n' + JSON.stringify($('Beats').first().json) },\n    ...($('Beats').first().json.previous\n      ? [{ type: 'text', text: 'Direction for this variant: ' + [\"open on the finished result, show the original in quick contrasts, and land on the result again.\", \"calm and cinematic: slow moves, soft fades and reveals, a switch every 4 beats, one strong reveal near the end.\", \"fast and punchy: a switch on almost every beat, with whip, zoom and glitch or punch on the strongest beats.\", \"details first: close-ups only until the last third, then the whole picture revealed with a slider.\", \"side by side: build around split and slider comparisons of the original and the result.\"][$('Beats').first().json.previous.idea.length % 5] }]\n      : []),\n    \n  ] }],\n}) }}",
+          "jsonBody": "={{ JSON.stringify({\n  model: '__ANTHROPIC_MODEL__',\n  max_tokens: 16000,\n  thinking: { type: 'adaptive' },\n  system: $('Montage Prompt Text').first().json.data + ($('Montage Instructions').first().json.value\n    ? '\\n\\nInstructions from the account owner for every Reel. Follow them over the guidance above, '\n      + 'except the hard rules on timing and overlap. When a style is given, it wins over these instructions '\n      + 'wherever they differ.\\n' + $('Montage Instructions').first().json.value\n    : ''),\n  output_config: { effort: 'high', format: { type: 'json_schema', schema: {\n    type: 'object',\n    properties: {\n      idea: { type: 'string' },\n      first: { type: 'object', properties: {\n        item: { type: 'integer' },\n        clip_start: { type: 'number' },\n        speed: { type: 'number' },\n        fit: { type: 'string', enum: ['fill', 'fit'] },\n        look: { type: 'string', enum: ['none', 'bw', 'contrast', 'warm', 'cool', 'faded'] },\n        frame: {\n          type: 'object',\n          properties: {\n            ...{ zoom: { type: 'number' }, x: { type: 'number' }, y: { type: 'number' }, angle: { type: 'number' } },\n            to: { type: 'object', properties: { zoom: { type: 'number' }, x: { type: 'number' }, y: { type: 'number' }, angle: { type: 'number' } }, required: ['zoom', 'x', 'y', 'angle'], additionalProperties: false },\n          },\n          required: [...['zoom', 'x', 'y', 'angle'], 'to'],\n          additionalProperties: false,\n        },\n      }, required: ['item', 'clip_start', 'speed', 'fit', 'look', 'frame'], additionalProperties: false },\n      switches: { type: 'array', items: {\n        type: 'object',\n        properties: {\n          time: { type: 'number' },\n          base: { type: 'string', enum: ['none', 'cut', 'fade', 'slide', 'wipe', 'reveal', 'flash', 'blur', 'zoom', 'circle', 'whip', 'flip', 'split', 'slider', 'dip', 'spin'] },\n          overlays: { type: 'array', items: { type: 'string', enum: ['leak', 'glitch', 'punch', 'shake', 'flash', 'rgb'] } },\n          seconds: { type: 'number' },\n          direction: { type: 'string', enum: ['left', 'right', 'up', 'down'] },\n          ...{\n        item: { type: 'integer' },\n        clip_start: { type: 'number' },\n        speed: { type: 'number' },\n        fit: { type: 'string', enum: ['fill', 'fit'] },\n        look: { type: 'string', enum: ['none', 'bw', 'contrast', 'warm', 'cool', 'faded'] },\n        frame: {\n          type: 'object',\n          properties: {\n            ...{ zoom: { type: 'number' }, x: { type: 'number' }, y: { type: 'number' }, angle: { type: 'number' } },\n            to: { type: 'object', properties: { zoom: { type: 'number' }, x: { type: 'number' }, y: { type: 'number' }, angle: { type: 'number' } }, required: ['zoom', 'x', 'y', 'angle'], additionalProperties: false },\n          },\n          required: [...['zoom', 'x', 'y', 'angle'], 'to'],\n          additionalProperties: false,\n        },\n      },\n        },\n        required: ['time', 'base', 'overlays', 'seconds', 'direction', ...['item', 'clip_start', 'speed', 'fit', 'look', 'frame']],\n        additionalProperties: false,\n      } },\n      texts: { type: 'array', items: {\n        type: 'object',\n        properties: {\n          text: { type: 'string' }, start: { type: 'number' }, end: { type: 'number' },\n          position: { type: 'string', enum: ['top', 'middle', 'bottom'] },\n          size: { type: 'string', enum: ['small', 'medium', 'large'] },\n        },\n        required: ['text', 'start', 'end', 'position', 'size'],\n        additionalProperties: false,\n      } },\n    },\n    required: ['idea', 'first', 'switches', 'texts'],\n    additionalProperties: false,\n  } } },\n  messages: [{ role: 'user', content: [\n    ...$('Montage Previews').first().json.items.flatMap((it) => [\n      { type: 'text', text: it.kind === 'photo' ? 'Item ' + it.item + ': photo'\n        : 'Item ' + it.item + ': clip, ' + it.seconds + ' s; frames ' + (1 / it.sheet_fps).toFixed(2)\n          + ' s apart, left to right, then top to bottom, from its start' },\n      { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: it.image } },\n    ]),\n    { type: 'text', text: 'Sound analysis:\\n' + JSON.stringify($('Beats').first().json) },\n    ...($('Beats').first().json.previous && !$('Beats').first().json.style && $('Parse').first().json.kind !== 'change'\n      ? [{ type: 'text', text: 'Direction for this variant: ' + [\"open on the finished result, show the original in quick contrasts, and land on the result again.\", \"calm and cinematic: slow moves, soft fades and reveals, a switch every 4 beats, one strong reveal near the end.\", \"fast and punchy: a switch on almost every beat, with whip, zoom and glitch or punch on the strongest beats.\", \"details first: close-ups only until the last third, then the whole picture revealed with a slider.\", \"side by side: build around split and slider comparisons of the original and the result.\"][$('Beats').first().json.previous.idea.length % 5] }]\n      : []),\n    ...($('Parse').first().json.kind === 'change'\n      ? [{ type: 'text', text: 'Changes the owner asks for after watching the montage in previous:\\n' + $('Parse').first().json.text }]\n      : []),\n    \n  ] }],\n}) }}",
           "options": {
             "timeout": 300000
           }
@@ -1968,7 +2446,7 @@
           },
           "sendBody": true,
           "specifyBody": "json",
-          "jsonBody": "={{ JSON.stringify({\n  model: '__ANTHROPIC_MODEL__',\n  max_tokens: 16000,\n  thinking: { type: 'adaptive' },\n  system: $('Montage Prompt Text').first().json.data + ($('Montage Instructions').first().json.value\n    ? '\\n\\nInstructions from the account owner for every Reel. Follow them over the guidance above, '\n      + 'except the hard rules on timing and overlap.\\n' + $('Montage Instructions').first().json.value\n    : ''),\n  output_config: { effort: 'high', format: { type: 'json_schema', schema: {\n    type: 'object',\n    properties: {\n      idea: { type: 'string' },\n      first: { type: 'object', properties: {\n        item: { type: 'integer' },\n        clip_start: { type: 'number' },\n        frame: {\n          type: 'object',\n          properties: {\n            zoom: { type: 'number' }, x: { type: 'number' }, y: { type: 'number' },\n            move: { type: 'string', enum: ['hold', 'in', 'out'] },\n          },\n          required: ['zoom', 'x', 'y', 'move'],\n          additionalProperties: false,\n        },\n      }, required: ['item', 'clip_start', 'frame'], additionalProperties: false },\n      switches: { type: 'array', items: {\n        type: 'object',\n        properties: {\n          time: { type: 'number' },\n          base: { type: 'string', enum: ['none', 'cut', 'fade', 'slide', 'wipe', 'reveal', 'flash', 'blur', 'zoom', 'circle', 'whip', 'flip', 'split', 'slider'] },\n          overlays: { type: 'array', items: { type: 'string', enum: ['leak', 'glitch', 'punch', 'shake'] } },\n          ...{\n        item: { type: 'integer' },\n        clip_start: { type: 'number' },\n        frame: {\n          type: 'object',\n          properties: {\n            zoom: { type: 'number' }, x: { type: 'number' }, y: { type: 'number' },\n            move: { type: 'string', enum: ['hold', 'in', 'out'] },\n          },\n          required: ['zoom', 'x', 'y', 'move'],\n          additionalProperties: false,\n        },\n      },\n        },\n        required: ['time', 'base', 'overlays', ...['item', 'clip_start', 'frame']],\n        additionalProperties: false,\n      } },\n      texts: { type: 'array', items: {\n        type: 'object',\n        properties: {\n          text: { type: 'string' }, start: { type: 'number' }, end: { type: 'number' },\n          position: { type: 'string', enum: ['top', 'middle', 'bottom'] },\n          size: { type: 'string', enum: ['small', 'medium', 'large'] },\n        },\n        required: ['text', 'start', 'end', 'position', 'size'],\n        additionalProperties: false,\n      } },\n    },\n    required: ['idea', 'first', 'switches', 'texts'],\n    additionalProperties: false,\n  } } },\n  messages: [{ role: 'user', content: [\n    ...$('Montage Previews').first().json.items.flatMap((it) => [\n      { type: 'text', text: it.kind === 'photo' ? 'Item ' + it.item + ': photo'\n        : 'Item ' + it.item + ': clip, ' + it.seconds + ' s; frames ' + (1 / it.sheet_fps).toFixed(2)\n          + ' s apart, left to right, then top to bottom, from its start' },\n      { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: it.image } },\n    ]),\n    { type: 'text', text: 'Sound analysis:\\n' + JSON.stringify($('Beats').first().json) },\n    ...($('Beats').first().json.previous\n      ? [{ type: 'text', text: 'Direction for this variant: ' + [\"open on the finished result, show the original in quick contrasts, and land on the result again.\", \"calm and cinematic: slow moves, soft fades and reveals, a switch every 4 beats, one strong reveal near the end.\", \"fast and punchy: a switch on almost every beat, with whip, zoom and glitch or punch on the strongest beats.\", \"details first: close-ups only until the last third, then the whole picture revealed with a slider.\", \"side by side: build around split and slider comparisons of the original and the result.\"][$('Beats').first().json.previous.idea.length % 5] }]\n      : []),\n    { type: 'text', text: 'Your montage was ' + $('Claude Montage').first().json.content.find((b) => b.type === 'text').text + ' and the renderer rejected it: ' + JSON.stringify($json.error).slice(0, 1000) + '. Return a corrected montage.' },\n  ] }],\n}) }}",
+          "jsonBody": "={{ JSON.stringify({\n  model: '__ANTHROPIC_MODEL__',\n  max_tokens: 16000,\n  thinking: { type: 'adaptive' },\n  system: $('Montage Prompt Text').first().json.data + ($('Montage Instructions').first().json.value\n    ? '\\n\\nInstructions from the account owner for every Reel. Follow them over the guidance above, '\n      + 'except the hard rules on timing and overlap. When a style is given, it wins over these instructions '\n      + 'wherever they differ.\\n' + $('Montage Instructions').first().json.value\n    : ''),\n  output_config: { effort: 'high', format: { type: 'json_schema', schema: {\n    type: 'object',\n    properties: {\n      idea: { type: 'string' },\n      first: { type: 'object', properties: {\n        item: { type: 'integer' },\n        clip_start: { type: 'number' },\n        speed: { type: 'number' },\n        fit: { type: 'string', enum: ['fill', 'fit'] },\n        look: { type: 'string', enum: ['none', 'bw', 'contrast', 'warm', 'cool', 'faded'] },\n        frame: {\n          type: 'object',\n          properties: {\n            ...{ zoom: { type: 'number' }, x: { type: 'number' }, y: { type: 'number' }, angle: { type: 'number' } },\n            to: { type: 'object', properties: { zoom: { type: 'number' }, x: { type: 'number' }, y: { type: 'number' }, angle: { type: 'number' } }, required: ['zoom', 'x', 'y', 'angle'], additionalProperties: false },\n          },\n          required: [...['zoom', 'x', 'y', 'angle'], 'to'],\n          additionalProperties: false,\n        },\n      }, required: ['item', 'clip_start', 'speed', 'fit', 'look', 'frame'], additionalProperties: false },\n      switches: { type: 'array', items: {\n        type: 'object',\n        properties: {\n          time: { type: 'number' },\n          base: { type: 'string', enum: ['none', 'cut', 'fade', 'slide', 'wipe', 'reveal', 'flash', 'blur', 'zoom', 'circle', 'whip', 'flip', 'split', 'slider', 'dip', 'spin'] },\n          overlays: { type: 'array', items: { type: 'string', enum: ['leak', 'glitch', 'punch', 'shake', 'flash', 'rgb'] } },\n          seconds: { type: 'number' },\n          direction: { type: 'string', enum: ['left', 'right', 'up', 'down'] },\n          ...{\n        item: { type: 'integer' },\n        clip_start: { type: 'number' },\n        speed: { type: 'number' },\n        fit: { type: 'string', enum: ['fill', 'fit'] },\n        look: { type: 'string', enum: ['none', 'bw', 'contrast', 'warm', 'cool', 'faded'] },\n        frame: {\n          type: 'object',\n          properties: {\n            ...{ zoom: { type: 'number' }, x: { type: 'number' }, y: { type: 'number' }, angle: { type: 'number' } },\n            to: { type: 'object', properties: { zoom: { type: 'number' }, x: { type: 'number' }, y: { type: 'number' }, angle: { type: 'number' } }, required: ['zoom', 'x', 'y', 'angle'], additionalProperties: false },\n          },\n          required: [...['zoom', 'x', 'y', 'angle'], 'to'],\n          additionalProperties: false,\n        },\n      },\n        },\n        required: ['time', 'base', 'overlays', 'seconds', 'direction', ...['item', 'clip_start', 'speed', 'fit', 'look', 'frame']],\n        additionalProperties: false,\n      } },\n      texts: { type: 'array', items: {\n        type: 'object',\n        properties: {\n          text: { type: 'string' }, start: { type: 'number' }, end: { type: 'number' },\n          position: { type: 'string', enum: ['top', 'middle', 'bottom'] },\n          size: { type: 'string', enum: ['small', 'medium', 'large'] },\n        },\n        required: ['text', 'start', 'end', 'position', 'size'],\n        additionalProperties: false,\n      } },\n    },\n    required: ['idea', 'first', 'switches', 'texts'],\n    additionalProperties: false,\n  } } },\n  messages: [{ role: 'user', content: [\n    ...$('Montage Previews').first().json.items.flatMap((it) => [\n      { type: 'text', text: it.kind === 'photo' ? 'Item ' + it.item + ': photo'\n        : 'Item ' + it.item + ': clip, ' + it.seconds + ' s; frames ' + (1 / it.sheet_fps).toFixed(2)\n          + ' s apart, left to right, then top to bottom, from its start' },\n      { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: it.image } },\n    ]),\n    { type: 'text', text: 'Sound analysis:\\n' + JSON.stringify($('Beats').first().json) },\n    ...($('Beats').first().json.previous && !$('Beats').first().json.style && $('Parse').first().json.kind !== 'change'\n      ? [{ type: 'text', text: 'Direction for this variant: ' + [\"open on the finished result, show the original in quick contrasts, and land on the result again.\", \"calm and cinematic: slow moves, soft fades and reveals, a switch every 4 beats, one strong reveal near the end.\", \"fast and punchy: a switch on almost every beat, with whip, zoom and glitch or punch on the strongest beats.\", \"details first: close-ups only until the last third, then the whole picture revealed with a slider.\", \"side by side: build around split and slider comparisons of the original and the result.\"][$('Beats').first().json.previous.idea.length % 5] }]\n      : []),\n    ...($('Parse').first().json.kind === 'change'\n      ? [{ type: 'text', text: 'Changes the owner asks for after watching the montage in previous:\\n' + $('Parse').first().json.text }]\n      : []),\n    { type: 'text', text: 'Your montage was ' + $('Claude Montage').first().json.content.find((b) => b.type === 'text').text + ' and the renderer rejected it: ' + JSON.stringify($json.error).slice(0, 1000) + '. Return a corrected montage.' },\n  ] }],\n}) }}",
           "options": {
             "timeout": 300000
           }
@@ -2014,7 +2492,7 @@
         "parameters": {
           "mode": "expression",
           "numberOutputs": 2,
-          "output": "={{ $('Parse').first().json.kind === 'n' ? 1 : 0 }}"
+          "output": "={{ ['n', 'change'].includes($('Parse').first().json.kind) ? 1 : 0 }}"
         }
       },
       {
@@ -2075,7 +2553,7 @@
         "parameters": {
           "operation": "sendMessage",
           "chatId": "={{ $('Parse').first().json.chat_id }}",
-          "text": "={{ 'Your instructions for captions and hashtags:\\n' + ($json.caption ?? '(none)') + '\\n\\nYour instructions for the montage:\\n' + ($json.montage ?? '(none)') + '\\n\\nYour instructions for post captions and hashtags:\\n' + ($json.post ?? '(none)') }}",
+          "text": "={{ 'Твої інструкції для підписів і хештегів:\\n' + ($json.caption ?? '(немає)') + '\\n\\nТвої інструкції для монтажу:\\n' + ($json.montage ?? '(немає)') + '\\n\\nТвої інструкції для підписів постів і хештегів:\\n' + ($json.post ?? '(немає)') }}",
           "additionalFields": {
             "appendAttribution": false
           },
@@ -2086,13 +2564,13 @@
                 "row": {
                   "buttons": [
                     {
-                      "text": "Edit captions",
+                      "text": "Змінити підписи",
                       "additionalFields": {
                         "callback_data": "p:cedit"
                       }
                     },
                     {
-                      "text": "Clear captions",
+                      "text": "Скинути підписи",
                       "additionalFields": {
                         "callback_data": "p:cclear"
                       }
@@ -2104,13 +2582,13 @@
                 "row": {
                   "buttons": [
                     {
-                      "text": "Edit montage",
+                      "text": "Змінити монтаж",
                       "additionalFields": {
                         "callback_data": "p:medit"
                       }
                     },
                     {
-                      "text": "Clear montage",
+                      "text": "Скинути монтаж",
                       "additionalFields": {
                         "callback_data": "p:mclear"
                       }
@@ -2122,13 +2600,13 @@
                 "row": {
                   "buttons": [
                     {
-                      "text": "Edit post captions",
+                      "text": "Змінити підписи постів",
                       "additionalFields": {
                         "callback_data": "p:pedit"
                       }
                     },
                     {
-                      "text": "Clear post captions",
+                      "text": "Скинути підписи постів",
                       "additionalFields": {
                         "callback_data": "p:pclear"
                       }
@@ -2173,7 +2651,7 @@
         "parameters": {
           "operation": "sendMessage",
           "chatId": "={{ $('Parse').first().json.chat_id }}",
-          "text": "={{ ({ cedit: 'Reply to this message with your instructions for captions and hashtags', medit: 'Reply to this message with your instructions for the montage', pedit: 'Reply to this message with your instructions for post captions and hashtags' })[$('Parse').first().json.arg] + ' (any language, up to 1500 characters). They replace your current instructions.' }}",
+          "text": "={{ ({ cedit: 'Відповідай на це повідомлення своїми інструкціями для підписів і хештегів', medit: 'Відповідай на це повідомлення своїми інструкціями для монтажу', pedit: 'Відповідай на це повідомлення своїми інструкціями для підписів постів і хештегів' })[$('Parse').first().json.arg] + ' (будь-якою мовою, до 1500 символів). Вони замінять твої поточні інструкції.' }}",
           "replyMarkup": "forceReply",
           "forceReply": {
             "force_reply": true
@@ -2225,7 +2703,7 @@
           "operation": "editMessageText",
           "chatId": "={{ $('Parse').first().json.chat_id }}",
           "messageId": "={{ $('Parse').first().json.message_id }}",
-          "text": "={{ 'Instructions cleared. ' + ({ cclear: 'Captions', mclear: 'Montages', pclear: 'Post captions' })[$('Parse').first().json.arg] + ' use the default prompt.' }}",
+          "text": "={{ 'Інструкції скинуто. ' + ({ cclear: 'Підписи', mclear: 'Монтажі', pclear: 'Підписи постів' })[$('Parse').first().json.arg] + ' тепер робляться за стандартним промптом.' }}",
           "additionalFields": {}
         },
         "credentials": {
@@ -2288,7 +2766,7 @@
           "options": {},
           "sendBody": true,
           "specifyBody": "json",
-          "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, text: $('Parse').first().json.key === 'montage_instructions' ? 'Saved. New montages and their Next variants follow these instructions.' : 'Saved. New captions follow these instructions; Regenerate caption applies them to one you already have.', reply_markup: { keyboard: [[{ text: 'Матеріал готовий' }, { text: 'Монтувати' }], [{ text: 'Назад' }]], resize_keyboard: true, is_persistent: true } }) }}"
+          "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, text: $('Parse').first().json.key === 'montage_instructions' ? 'Збережено. Нові монтажі та їхні інші варіанти робитимуться за цими інструкціями.' : 'Збережено. Нові підписи робитимуться за цими інструкціями; кнопка Новий підпис застосує їх до вже готового.', reply_markup: { keyboard: [[{ text: 'Матеріал готовий' }, { text: 'Монтувати' }], [{ text: 'Назад' }]], resize_keyboard: true, is_persistent: true } }) }}"
         }
       },
       {
@@ -2306,7 +2784,7 @@
           "options": {},
           "sendBody": true,
           "specifyBody": "json",
-          "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, text: 'Too long: ' + $('Parse').first().json.text.length + ' characters, the limit is 1500. Nothing was saved.', reply_markup: { keyboard: [[{ text: 'Матеріал готовий' }, { text: 'Монтувати' }], [{ text: 'Назад' }]], resize_keyboard: true, is_persistent: true } }) }}"
+          "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, text: 'Задовго: ' + $('Parse').first().json.text.length + ' символів, ліміт 1500. Нічого не збережено.', reply_markup: { keyboard: [[{ text: 'Матеріал готовий' }, { text: 'Монтувати' }], [{ text: 'Назад' }]], resize_keyboard: true, is_persistent: true } }) }}"
         }
       },
       {
@@ -2360,7 +2838,7 @@
           "operation": "editMessageText",
           "chatId": "={{ $('Parse').first().json.chat_id }}",
           "messageId": "={{ $('Parse').first().json.message_id }}",
-          "text": "={{ $('Decide').first().json.caption + '\\n\\nrejected' }}",
+          "text": "={{ $('Decide').first().json.caption + '\\n\\nвідхилено' }}",
           "additionalFields": {}
         },
         "credentials": {
@@ -2382,7 +2860,7 @@
         "parameters": {
           "mode": "expression",
           "numberOutputs": 2,
-          "output": "={{ $('Decide').first().json.caption && !$('Decide').first().json.caption.startsWith('Caption unavailable') ? 0 : 1 }}"
+          "output": "={{ $('Decide').first().json.caption && !$('Decide').first().json.caption.startsWith('Підпис недоступний') && !$('Decide').first().json.caption.startsWith('Caption unavailable') ? 0 : 1 }}"
         }
       },
       {
@@ -2419,7 +2897,7 @@
           "operation": "editMessageText",
           "chatId": "={{ $('Parse').first().json.chat_id }}",
           "messageId": "={{ $('Parse').first().json.message_id }}",
-          "text": "={{ $('Decide').first().json.caption + '\\n\\nPublished: ' + $json.permalink }}",
+          "text": "={{ $('Decide').first().json.caption + '\\n\\nОпубліковано: ' + $json.permalink }}",
           "additionalFields": {}
         },
         "credentials": {
@@ -2464,7 +2942,7 @@
         "parameters": {
           "operation": "sendMessage",
           "chatId": "={{ $('Parse').first().json.chat_id }}",
-          "text": "={{ ('Publishing failed: ' + String($('Publish').first().json.error?.message ?? 'unknown error').slice(0, 500)).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') + '\\nPress Publish to try again.' }}",
+          "text": "={{ ('Не вдалося опублікувати: ' + String($('Publish').first().json.error?.message ?? 'невідома помилка').slice(0, 500)).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') + '\\nНатисни Опублікувати, щоб спробувати ще раз.' }}",
           "additionalFields": {
             "appendAttribution": false,
             "parse_mode": "HTML"
@@ -2512,7 +2990,7 @@
         "parameters": {
           "operation": "sendMessage",
           "chatId": "={{ $('Parse').first().json.chat_id }}",
-          "text": "={{ 'The caption is not ready: press Regenerate caption first.' }}",
+          "text": "={{ 'Підпис не готовий: спершу натисни Новий підпис.' }}",
           "additionalFields": {
             "appendAttribution": false
           }
@@ -2723,7 +3201,7 @@
           ],
           [
             {
-              "node": "Send Help",
+              "node": "Send Video Menu",
               "type": "main",
               "index": 0
             }
@@ -2788,6 +3266,46 @@
           [
             {
               "node": "Music Job",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Answer Callback",
+              "type": "main",
+              "index": 0
+            },
+            {
+              "node": "Change Job",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Variant Job",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Send Help",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Send Own Help",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Own Inbox",
               "type": "main",
               "index": 0
             }
@@ -2894,6 +3412,40 @@
           [
             {
               "node": "Send Preparing",
+              "type": "main",
+              "index": 0
+            },
+            {
+              "node": "Create Job",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Own Inbox": {
+        "main": [
+          [
+            {
+              "node": "Can Own",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Can Own": {
+        "main": [
+          [
+            {
+              "node": "Send Cannot Own",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Send Preparing Own",
               "type": "main",
               "index": 0
             },
@@ -3039,10 +3591,40 @@
               "type": "main",
               "index": 0
             }
+          ],
+          [
+            {
+              "node": "Prepare Own",
+              "type": "main",
+              "index": 0
+            }
           ]
         ]
       },
       "Prepare Post": {
+        "main": [
+          [
+            {
+              "node": "Previews",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            },
+            {
+              "node": "Mark Failed",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Prepare Own": {
         "main": [
           [
             {
@@ -3234,6 +3816,20 @@
               "type": "main",
               "index": 0
             }
+          ],
+          [
+            {
+              "node": "Send Own Video Copy",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Edit Own Caption",
+              "type": "main",
+              "index": 0
+            }
           ]
         ]
       },
@@ -3242,6 +3838,28 @@
           [
             {
               "node": "Send Caption",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Send Own Video Copy": {
+        "main": [
+          [
+            {
+              "node": "Send Own Video",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Send Own Video": {
+        "main": [
+          [
+            {
+              "node": "Send Own Caption",
               "type": "main",
               "index": 0
             }
@@ -3419,6 +4037,31 @@
               "type": "main",
               "index": 0
             }
+          ],
+          [
+            {
+              "node": "Send Not Pending",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Send Changing",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Send Changing": {
+        "main": [
+          [
+            {
+              "node": "Set Variant",
+              "type": "main",
+              "index": 0
+            }
           ]
         ]
       },
@@ -3492,6 +4135,57 @@
           [
             {
               "node": "Send Variant Caption",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Change Job": {
+        "main": [
+          [
+            {
+              "node": "Has Change Job",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Has Change Job": {
+        "main": [
+          [
+            {
+              "node": "Send Change Request",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Send Not Pending",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Daily": {
+        "main": [
+          [
+            {
+              "node": "Delete Old Jobs",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Delete Old Jobs": {
+        "main": [
+          [
+            {
+              "node": "Mark Expired",
               "type": "main",
               "index": 0
             }
