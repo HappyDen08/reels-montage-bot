@@ -8,3 +8,4 @@ stop:
 
 recreate:
 	docker compose up -d --build --force-recreate
+	docker builder prune -f --filter until=72h
