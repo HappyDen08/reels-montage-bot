@@ -945,7 +945,9 @@ def render(job_id: int, template_name: str, montage: Montage | None = None) -> t
 
 def preview_jpeg(src: Path, at: float = 0.0) -> bytes:
     """The frame at `at` seconds of a video, or the photo itself."""
+    # any -ss, even 0, makes ffmpeg skip the only frame of a jpeg
+    seek = ["-ss", f"{at:.2f}"] if at else []
     return run([
-        "ffmpeg", "-v", "error", "-ss", f"{at:.2f}", "-i", str(src), "-frames:v", "1", "-vf", "scale='min(1024,iw)':-2",
+        "ffmpeg", "-v", "error", *seek, "-i", str(src), "-frames:v", "1", "-vf", "scale='min(1024,iw)':-2",
         "-f", "image2pipe", "-c:v", "mjpeg", "-q:v", "4", "pipe:1",
     ])
