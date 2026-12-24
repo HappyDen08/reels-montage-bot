@@ -494,7 +494,8 @@ SOUND_HINT = (
     + SOUND_START + " % 60)).padStart(2, '0') + ' твого відео з музикою.' : ''"
 )
 send("Send Not Accepted",
-     "('Файл не прийнято: ' + String($json.error?.message ?? $json.error ?? 'невідома помилка').slice(0, 300))" + ESC,
+     # n8n puts its generic text for a status (422: "Your request is invalid...") in message, the renderer's reason in description
+     "('Файл не прийнято: ' + String($json.error?.description || $json.error?.message || $json.error || 'невідома помилка').slice(0, 300))" + ESC,
      [1340, 0], html=True, keys=None)
 switch("Is Material", "$json.role === 'material' ? 0 : 1", 2, [1340, -160])
 send("Send Role",

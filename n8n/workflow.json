@@ -171,7 +171,7 @@
         "parameters": {
           "operation": "sendMessage",
           "chatId": "={{ $('Parse').first().json.chat_id }}",
-          "text": "={{ ('Файл не прийнято: ' + String($json.error?.message ?? $json.error ?? 'невідома помилка').slice(0, 300)).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}",
+          "text": "={{ ('Файл не прийнято: ' + String($json.error?.description || $json.error?.message || $json.error || 'невідома помилка').slice(0, 300)).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}",
           "additionalFields": {
             "appendAttribution": false,
             "parse_mode": "HTML"
