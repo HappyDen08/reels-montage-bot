@@ -6,6 +6,8 @@ import secrets
 import shutil
 import threading
 import time
+from contextlib import asynccontextmanager
+from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
 from app import post, render
@@ -28,9 +30,11 @@ from app.render import (
 )
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.encoders import jsonable_encoder
+from fastapi.exception_handlers import http_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 INBOX = DATA / "inbox"
 # what the bot sends: a fresh name for every send of an output
@@ -43,10 +47,27 @@ MAX_BRIEF = 4000
 AI_TEMPLATE = "ai"
 # marks a job whose Reel is a finished video the owner sent, published as it is
 OWN_VIDEO_FILE = "own_video"
+LOG_FILE = DATA / "logs" / "renderer.log"
 OWN_VIDEO_PREVIEWS = (0.1, 0.35, 0.6, 0.85)  # fractions of its length
 
 logger = logging.getLogger(__name__)
-app = FastAPI()
+def log_to_file():
+    """Requests, rejections and errors also go to data/logs, which outlives the container and its logs."""
+    LOG_FILE.parent.mkdir(exist_ok=True)
+    handler = RotatingFileHandler(LOG_FILE, maxBytes=5_000_000, backupCount=3)
+    handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s"))
+    for name in ("app", "uvicorn", "uvicorn.access"):
+        logging.getLogger(name).addHandler(handler)
+    logging.getLogger("app").setLevel(logging.INFO)
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    log_to_file()
+    yield
+
+
+app = FastAPI(lifespan=lifespan)
 render_lock = threading.Lock()
 # files of an album arrive at once; which one becomes the sound must not race
 inbox_lock = threading.Lock()
@@ -96,6 +117,13 @@ class RenderRequest(BaseModel):
 def render_error(request: Request, exc: render.RenderError):
     logger.warning("%s %s: %s", request.method, request.url.path, exc)
     return JSONResponse(status_code=422, content={"detail": str(exc)})
+
+
+@app.exception_handler(StarletteHTTPException)
+async def http_error(request: Request, exc: StarletteHTTPException):
+    # the bot shows only a short reason; this says which request was turned down and why
+    logger.warning("%s %s: %s %s", request.method, request.url.path, exc.status_code, exc.detail)
+    return await http_exception_handler(request, exc)
 
 
 @app.exception_handler(RequestValidationError)
