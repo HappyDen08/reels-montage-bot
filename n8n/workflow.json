@@ -196,7 +196,7 @@
         "parameters": {
           "mode": "expression",
           "numberOutputs": 2,
-          "output": "={{ $json.role === 'material' ? 0 : 1 }}"
+          "output": "={{ $json.role === 'material' && !$json.late ? 0 : 1 }}"
         }
       },
       {
@@ -214,7 +214,7 @@
           "options": {},
           "sendBody": true,
           "specifyBody": "json",
-          "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, text: $json.role === 'sound' ? 'Музика: ' + $json.seconds + ' с. Далі за бажанням: приклад Reel, з якого брати ідеї, і текст із побажаннями (що написати на відео і де). Потім натисни Монтувати.' : 'Приклад: ' + $json.seconds + ' с. Далі за бажанням: текст із побажаннями. Потім натисни Монтувати.', reply_markup: { keyboard: [[{ text: 'Матеріал готовий' }, { text: 'Монтувати' }], [{ text: 'Назад' }]], resize_keyboard: true, is_persistent: true } }) }}"
+          "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, text: $json.late ? 'Додано до матеріалу, усього файлів: ' + $json.count + '.' : $json.role === 'sound' ? 'Музика: ' + $json.seconds + ' с. Далі за бажанням: приклад Reel, з якого брати ідеї, і текст із побажаннями (що написати на відео і де). Потім натисни Монтувати.' : 'Приклад: ' + $json.seconds + ' с. Далі за бажанням: текст із побажаннями. Потім натисни Монтувати.', reply_markup: { keyboard: [[{ text: 'Матеріал готовий' }, { text: 'Монтувати' }], [{ text: 'Назад' }]], resize_keyboard: true, is_persistent: true } }) }}"
         }
       },
       {
@@ -229,7 +229,10 @@
         "parameters": {
           "method": "POST",
           "url": "=http://renderer:8000/inbox/{{ $json.chat_id }}/ready",
-          "options": {}
+          "options": {},
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({ message_id: $json.message_id }) }}"
         },
         "onError": "continueErrorOutput"
       },

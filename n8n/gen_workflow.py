@@ -497,9 +497,10 @@ send("Send Not Accepted",
      # n8n puts its generic text for a status (422: "Your request is invalid...") in message, the renderer's reason in description
      "('Файл не прийнято: ' + String($json.error?.description || $json.error?.message || $json.error || 'невідома помилка').slice(0, 300))" + ESC,
      [1340, 0], html=True, keys=None)
-switch("Is Material", "$json.role === 'material' ? 0 : 1", 2, [1340, -160])
+switch("Is Material", "$json.role === 'material' && !$json.late ? 0 : 1", 2, [1340, -160])
 send("Send Role",
-     "$json.role === 'sound' "
+     "$json.late ? 'Додано до матеріалу, усього файлів: ' + $json.count + '.' "
+     ": $json.role === 'sound' "
      "? 'Музика: ' + $json.seconds + ' с. Далі за бажанням: приклад Reel, з якого брати ідеї, і текст із "
      "побажаннями (що написати на відео і де). Потім натисни " + GO_BUTTON + ".' "
      ": 'Приклад: ' + $json.seconds + ' с. Далі за бажанням: текст із побажаннями. Потім натисни " + GO_BUTTON + ".'",
@@ -511,7 +512,8 @@ link("Is Material", "Send Role", 1)
 link("Save To Inbox", "Send Not Accepted", 1)
 
 # --- Матеріал готовий: the material is complete, the next videos are the music and an example
-http("Material Ready", "POST", R + "/inbox/{{ $json.chat_id }}/ready", [900, -320], onError="continueErrorOutput")
+http("Material Ready", "POST", R + "/inbox/{{ $json.chat_id }}/ready", [900, -320],
+     body="{ message_id: $json.message_id }", onError="continueErrorOutput")
 send_keyboard("Send Ready",
               "'Матеріал: ' + $json.photos + ' фото, ' + $json.clips + ' відео. Тепер надішли відео з музикою; "
               "потім за бажанням приклад Reel і текст із побажаннями. Потім натисни " + GO_BUTTON + ".'",

@@ -85,6 +85,10 @@ class IncomingFile(BaseModel):
     brief: str | None = Field(default=None, max_length=1024)
 
 
+class Ready(BaseModel):
+    message_id: int = Field(ge=0, lt=10**12)
+
+
 class Brief(BaseModel):
     text: str = Field(min_length=1, max_length=MAX_BRIEF)
 
@@ -158,12 +162,14 @@ def add_file(chat_id: int, body: IncomingFile):
     target = current_dir(chat_id)
     with inbox_lock:
         parts = parts_of(target)
-        if not (target / READY).is_file():
+        ready = int((target / READY).read_text()) if (target / READY).is_file() else None
+        # big files are still downloading when the button after them is handled: the order of the messages decides,
+        # and a photo is material anyway, as the sound and the example are videos
+        late = ready is not None and (body.message_id < ready or ext in IMAGE_EXTS)
+        if ready is None or late:
             role = "material"
             if len(parts.material) >= MAX_FILES:
                 raise HTTPException(409, f"уже є {MAX_FILES} файлів, це максимум")
-        elif ext not in VIDEO_EXTS:
-            raise HTTPException(422, "після «Матеріал готовий» надсилай відео: спершу з музикою, потім приклад")
         elif parts.sound is None:
             role = SOUND
         elif parts.style is None:
@@ -181,17 +187,19 @@ def add_file(chat_id: int, body: IncomingFile):
         if ext in VIDEO_EXTS and body.brief:
             add_brief(target, body.brief)
         seconds = render.probe_duration(target / f"{stem}.{ext}") if ext in VIDEO_EXTS else None
-        return {"role": role, "seconds": seconds and round(seconds, 1), "count": len(parts_of(target).material)}
+        count = len(parts_of(target).material)
+        return {"role": role, "late": late, "seconds": seconds and round(seconds, 1), "count": count}
 
 
 @app.post("/inbox/{chat_id}/ready")
-def material_ready(chat_id: int):
-    """Files sent after this are the video with the sound, then a Reel to take ideas from."""
+def material_ready(chat_id: int, body: Ready):
+    """Videos sent after this message are the one with the sound, then a Reel to take ideas from."""
     target = current_dir(chat_id)
     material = parts_of(target).material
     if not material:
         raise HTTPException(409, "матеріалу ще немає: спершу надішли фото або відео")
-    (target / READY).touch()
+    if not (target / READY).is_file():
+        (target / READY).write_text(str(body.message_id))
     photos = sum(render.ext(f) in IMAGE_EXTS for f in material)
     return {"photos": photos, "clips": len(material) - photos}
 
