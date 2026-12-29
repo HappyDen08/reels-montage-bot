@@ -115,6 +115,7 @@ class RenderRequest(BaseModel):
     job_id: int = Field(gt=0)
     template: str = Field(pattern=TEMPLATE_NAME)
     montage: render.Montage | None = None
+    animation: render.Animation | None = None
 
 
 @app.exception_handler(render.RenderError)
@@ -258,7 +259,10 @@ def create_job_files(body: JobFiles):
 @app.post("/render")
 def render_job(body: RenderRequest):
     with render_lock:
-        output, duration = render.render(body.job_id, body.template, body.montage)
+        if body.animation:
+            output, duration = render.render_animation(body.job_id, body.template, body.animation)
+        else:
+            output, duration = render.render(body.job_id, body.template, body.montage)
     return {"job_id": body.job_id, "output_path": str(output), "duration": round(duration, 2)}
 
 
@@ -271,9 +275,9 @@ def job_beats(job_id: int):
 
 @app.get("/jobs/{job_id}/material")
 def job_material(job_id: int):
-    """What the model builds a montage from: a preview of each photo and a frame sheet of each clip."""
-    items = []
-    for i, f in enumerate(parts_of(JOBS / str(job_id)).material[: render.MAX_MATERIAL], start=1):
+    """What the model builds a montage from: previews of the material, and frame sheets of its clips and the example."""
+    parts, items = parts_of(JOBS / str(job_id)), []
+    for i, f in enumerate(parts.material[: render.MAX_MATERIAL], start=1):
         if render.ext(f) in IMAGE_EXTS:
             items.append({"item": i, "kind": "photo", "image": base64.b64encode(render.preview_jpeg(f)).decode()})
         else:
@@ -285,7 +289,8 @@ def job_material(job_id: int):
             })
     if not items:
         raise HTTPException(404, f"job {job_id} has no material")
-    return {"job_id": job_id, "items": items}
+    sheets, cuts = render.style_sheets(parts.style) if parts.style else ([], [])
+    return {"job_id": job_id, "items": items, "example": [base64.b64encode(s).decode() for s in sheets], "cuts": cuts}
 
 
 class StyleTransition(BaseModel):
@@ -298,6 +303,8 @@ class Style(BaseModel):
     """The model's reading of the Reel whose editing to copy; stored so each next variant reuses it."""
 
     idea: str = Field(max_length=4000)
+    # absent in the analyses saved before it was asked for
+    layout: str = Field(default="", max_length=4000)
     pacing: str = Field(max_length=2000)
     transitions: list[StyleTransition] = Field(max_length=100)
     not_reproducible: str = Field(max_length=2000)

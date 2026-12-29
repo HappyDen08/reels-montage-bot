@@ -47,8 +47,17 @@ async function render(req, res) {
   const { props, output } = JSON.parse(raw);
   const target = typeof output === 'string' && inside(OUTPUT, output);
   if (!target || !target.endsWith('.mp4')) return send(res, 422, { detail: 'output must be an .mp4 file in /data/output' });
+  const id = props.code ? 'Animation' : 'Reel';
+  if (props.code) {
+    try {
+      // only parses the model's code, wrapped as in Animation.tsx; it runs in the browser alone
+      new Function(`"use strict"; {${props.code}\n}`);
+    } catch (error) {
+      return send(res, 422, { detail: `the code does not parse: ${error.message}` });
+    }
+  }
   const inputProps = { ...props, media: MEDIA };
-  const composition = await selectComposition({ serveUrl: BUNDLE, id: 'Reel', inputProps });
+  const composition = await selectComposition({ serveUrl: BUNDLE, id, inputProps });
   // one tab: with clips decoded in the page, two tabs and the encoder ran out of the memory Docker gives it
   await renderMedia({ composition, serveUrl: BUNDLE, codec: 'h264', audioCodec: 'aac', outputLocation: target, inputProps, concurrency: 1, jpegQuality: 95 });
   send(res, 200, { frames: composition.durationInFrames });
@@ -56,7 +65,8 @@ async function render(req, res) {
 
 http.createServer((req, res) => {
   const route = req.method === 'GET' && req.url.startsWith('/media/') ? media
-    : req.method === 'POST' && req.url === '/render' ? render : null;
+    // only the renderer orders videos: a request with an origin comes from the page, where the model's code runs
+    : req.method === 'POST' && req.url === '/render' && !req.headers.origin ? render : null;
   if (!route) return send(res, 404, { detail: 'not found' });
   route(req, res).catch((error) => {
     console.error(error);

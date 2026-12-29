@@ -263,6 +263,13 @@ class Montage(BaseModel):
     texts: list[Text] = Field(default=[], max_length=10)
 
 
+class Animation(BaseModel):
+    """A Reel drawn by the model's own code, to repeat an example whose editing a Montage has no tools for."""
+
+    idea: str = Field(default="", max_length=2000)
+    code: str = Field(min_length=1, max_length=100_000)
+
+
 NEEDS = {
     "beat": (
         "2 photos (ai: 1 to 12 photos and clips), then Material ready and a video with the sound "
@@ -891,13 +898,65 @@ def remotion_render(
         "audio": str(Path(audio[3]).relative_to(JOBS)), "audioStart": float(audio[1]),
         "texts": [x.model_dump() for x in texts], "shots": props_shots,
     }
+    draw(props, dst)
+    return at / t.fps
+
+
+def draw(props: dict, dst: Path) -> None:
+    """Have the remotion service draw a video into dst."""
     body = json.dumps({"props": props, "output": str(dst.relative_to(OUTPUT))}).encode()
     request = urllib.request.Request(REMOTION, body, {"content-type": "application/json"})
     try:
         urllib.request.urlopen(request, timeout=REMOTION_TIMEOUT).close()
     except urllib.error.HTTPError as e:
         raise RenderError(f"remotion failed: {json.loads(e.read()).get('detail')}") from e
-    return at / t.fps
+
+
+def animation_item(src: Path, i: int, t: Template, pieces: Path) -> dict:
+    """A light copy of a photo or clip for the model's code, which may keep all of them on the screen at once."""
+    photo = ext(src) in IMAGE_EXTS
+    piece = pieces / f"{i:03d}.{'jpg' if photo else 'mp4'}"
+    # twice the video's height for photos, so a close-up stays sharp; clips are only as large as the video
+    side = t.height * (2 if photo else 1)
+    scale = f"scale='trunc(iw*min(1,{side}/max(iw,ih))/2)*2':'trunc(ih*min(1,{side}/max(iw,ih))/2)*2'"
+    if photo:
+        run(["ffmpeg", "-y", "-v", "error", "-i", str(src), "-frames:v", "1", "-vf", scale, "-q:v", "2", str(piece)])
+        seconds = 0.0
+    else:
+        start, duration = trim_range(src)
+        seconds = min(duration, MAX_CLIP_SECONDS)
+        run([
+            "ffmpeg", "-y", "-v", "error", "-ss", f"{start:.3f}", "-t", f"{seconds:.3f}", "-i", str(src),
+            "-vf", f"{scale},fps={t.fps},setsar=1", "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
+            "-g", str(t.fps // 2), "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(piece),
+        ])
+    width, height = probe_size(piece)
+    return {
+        "src": str(piece.relative_to(JOBS)), "kind": "photo" if photo else "clip",
+        "width": width, "height": height, "seconds": round(seconds, 2),
+    }
+
+
+def render_animation(job_id: int, template_name: str, animation: Animation) -> tuple[Path, float]:
+    t = load_template(template_name)
+    job_dir = safe_path(JOBS, str(job_id))
+    parts = parts_of(job_dir)
+    if not (t.beat and t.beat.by_model and accepts(t, parts)):
+        raise RenderError(f"template {template_name} cannot take an animation of these files")
+    start, length = reference_span(parts.sound, audio_levels(parts.sound))
+    total = round(length * t.fps)
+    output, result = OUTPUT / f"{job_id}.mp4", OUTPUT / f"{job_id}.render.mp4"
+    OUTPUT.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=job_dir) as tmp:
+        items = [animation_item(f, i, t, Path(tmp)) for i, f in enumerate(parts.material)]
+        draw({
+            "fps": t.fps, "width": t.width, "height": t.height, "total": total,
+            "audio": str(parts.sound.relative_to(JOBS)), "audioStart": round(start, 3),
+            "items": items, "code": animation.code,
+        }, result)
+    result.replace(output)
+    (job_dir / MONTAGE_FILE).write_text(animation.model_dump_json())
+    return output, total / t.fps
 
 
 def render(job_id: int, template_name: str, montage: Montage | None = None) -> tuple[Path, float]:

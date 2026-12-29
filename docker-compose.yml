@@ -57,6 +57,9 @@ services:
       IG_USER_ID: ${IG_USER_ID:-}
       IG_ACCESS_TOKEN: ${IG_ACCESS_TOKEN:-}
       PUBLIC_MEDIA_URL: ${PUBLIC_MEDIA_URL:-}
+    networks:
+      - default
+      - drawing
     volumes:
       - ./data:/data
       - tg-files:/data/tg:ro
@@ -71,9 +74,12 @@ services:
       - ./public-media/default.conf:/etc/nginx/conf.d/default.conf:ro
       - ./data/public:/data/public:ro
 
-  # draws the model's montages in a headless browser; the renderer sends it the planned shots
+  # draws the model's montages in a headless browser; the renderer sends it the planned shots or the model's own code.
+  # that code is not trusted: no secrets here, and a network without the internet and the other services
   remotion:
     build: ./remotion
+    networks:
+      - drawing
     volumes:
       - ./data/jobs:/data/jobs:ro
       - ./data/output:/data/output
@@ -119,6 +125,10 @@ services:
     volumes:
       - n8n-data:/home/node/.n8n
       - ./data:/data
+
+networks:
+  drawing:
+    internal: true
 
 volumes:
   tg-files:

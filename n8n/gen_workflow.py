@@ -324,16 +324,22 @@ CLAUDE_BODY = """{
   ] }],
 }"""
 
+# with an example, the model writes the code of the Reel; without one, it plans a montage of the fixed effects
 MONTAGE_BODY = """{
   model: '__ANTHROPIC_MODEL__',
-  max_tokens: 16000,
+  max_tokens: 32000,
   thinking: { type: 'adaptive' },
   system: $('Montage Prompt Text').first().json.data + ($('Montage Instructions').first().json.value
     ? '\\n\\nInstructions from the account owner for every Reel. Follow them over the guidance above, '
       + 'except the hard rules on timing and overlap. When a style is given, it wins over these instructions '
       + 'wherever they differ.\\n' + $('Montage Instructions').first().json.value
     : ''),
-  output_config: { effort: 'high', format: { type: 'json_schema', schema: {
+  output_config: { effort: 'high', format: { type: 'json_schema', schema: $('Beats').first().json.style ? {
+    type: 'object',
+    properties: { idea: { type: 'string' }, code: { type: 'string' } },
+    required: ['idea', 'code'],
+    additionalProperties: false,
+  } : {
     type: 'object',
     properties: {
       idea: { type: 'string' },
@@ -372,6 +378,11 @@ MONTAGE_BODY = """{
           + ' s apart, left to right, then top to bottom, from its start' },
       { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: it.image } },
     ]),
+    ...($('Montage Previews').first().json.example.length ? [
+      { type: 'text', text: 'Frame sheets of the example; its hard cuts at (seconds): '
+        + ($('Montage Previews').first().json.cuts.join(', ') || 'none found') },
+      ...$('Montage Previews').first().json.example.map((data) => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data } })),
+    ] : []),
     { type: 'text', text: 'Sound analysis:\\n' + JSON.stringify($('Beats').first().json) },
     ...($('Beats').first().json.previous && !$('Beats').first().json.style && $('Parse').first().json.kind !== 'change'
       ? [{ type: 'text', text: 'Direction for this variant: ' + __DIRECTIONS__[$('Beats').first().json.previous.idea.length % __DIRECTION_COUNT__] }]
@@ -419,6 +430,7 @@ STYLE_BODY = """{
     type: 'object',
     properties: {
       idea: { type: 'string' },
+      layout: { type: 'string' },
       pacing: { type: 'string' },
       transitions: { type: 'array', items: {
         type: 'object',
@@ -428,7 +440,7 @@ STYLE_BODY = """{
       } },
       not_reproducible: { type: 'string' },
     },
-    required: ['idea', 'pacing', 'transitions', 'not_reproducible'],
+    required: ['idea', 'layout', 'pacing', 'transitions', 'not_reproducible'],
     additionalProperties: false,
   } } },
   messages: [{ role: 'user', content: [
@@ -886,7 +898,7 @@ def claude(name, body, pos):
         "sendBody": True,
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify(" + body + ") }}",
-        "options": {"timeout": 300000},
+        "options": {"timeout": 600000},
     }, pos, AN, onError="continueErrorOutput")
 
 
@@ -919,14 +931,17 @@ for failing in ("Style", "Claude Style", "Save Style"):
 http("Beats", "GET", R + "/jobs/{{ $json.job_id }}/beats", [1340, 2200], onError="continueErrorOutput")
 http("Montage Previews", "GET", R + "/jobs/{{ $json.job_id }}/material", [1560, 2200])
 node("Read Montage Prompt", "readWriteFile", 1.1,
-     {"operation": "read", "fileSelector": "/data/prompts/montage_system.txt", "options": {}}, [1780, 2200])
+     {"operation": "read", "options": {},
+      "fileSelector": "=/data/prompts/{{ $('Beats').first().json.style ? 'animation_system.txt' : 'montage_system.txt' }}"},
+     [1780, 2200])
 node("Montage Prompt Text", "extractFromFile", 1.1, {"operation": "text", "options": {}}, [2000, 2200])
 
 
 def render_ai(name, pos):
     return http(name, "POST", R + "/render", pos,
                 body="{ job_id: $('Beats').first().json.job_id, template: 'ai', "
-                     "montage: JSON.parse($json.content.find((b) => b.type === 'text').text) }",
+                     "[$('Beats').first().json.style ? 'animation' : 'montage']: "
+                     "JSON.parse($json.content.find((b) => b.type === 'text').text) }",
                 timeout=1800000, onError="continueErrorOutput")
 
 
