@@ -74,7 +74,8 @@ EFFECT_SECONDS = {
     "leak": 0.6, "glitch": 0.3, "punch": 0.4, "shake": 0.4,
 }
 MONTAGE_FILE = "montage.json"
-STYLE_FILE = "style.json"
+# not style.json: that is the trim of the example video, style.mp4
+STYLE_FILE = "analysis.json"
 # after the material, the first video is the one with the sound and the second the Reel to take ideas from
 SOUND = "sound"
 STYLE = "style"
@@ -910,6 +911,9 @@ def draw(props: dict, dst: Path) -> None:
         urllib.request.urlopen(request, timeout=REMOTION_TIMEOUT).close()
     except urllib.error.HTTPError as e:
         raise RenderError(f"remotion failed: {json.loads(e.read()).get('detail')}") from e
+    except OSError as e:
+        # it ran out of time, or the container died while drawing
+        raise RenderError(f"remotion did not finish the video: {e}") from e
 
 
 def animation_item(src: Path, i: int, t: Template, pieces: Path) -> dict:
