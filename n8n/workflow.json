@@ -138,7 +138,8 @@
             "id": "reelsTelegram0001",
             "name": "Telegram local"
           }
-        }
+        },
+        "onError": "continueErrorOutput"
       },
       {
         "id": "c1ffc635-2c68-5cbf-b457-97080d115662",
@@ -182,7 +183,8 @@
             "id": "reelsTelegram0001",
             "name": "Telegram local"
           }
-        }
+        },
+        "onError": "continueErrorOutput"
       },
       {
         "id": "fd82deee-ea16-5905-879f-7fd1bd33761f",
@@ -215,7 +217,8 @@
           "sendBody": true,
           "specifyBody": "json",
           "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, text: $json.late ? 'Додано до матеріалу, усього файлів: ' + $json.count + '.' : $json.role === 'sound' ? 'Музика: ' + $json.seconds + ' с. Далі за бажанням: приклад Reel, з якого брати ідеї, і текст із побажаннями (що написати на відео і де). Потім натисни Монтувати.' : 'Приклад: ' + $json.seconds + ' с. Далі за бажанням: текст із побажаннями. Потім натисни Монтувати.', reply_markup: { keyboard: [[{ text: 'Матеріал готовий' }, { text: 'Монтувати' }], [{ text: 'Назад' }]], resize_keyboard: true, is_persistent: true } }) }}"
-        }
+        },
+        "onError": "continueErrorOutput"
       },
       {
         "id": "adc92104-df24-5676-8495-e353c80d7abb",
@@ -252,7 +255,8 @@
           "sendBody": true,
           "specifyBody": "json",
           "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, text: 'Матеріал: ' + $json.photos + ' фото, ' + $json.clips + ' відео. Тепер надішли відео з музикою; потім за бажанням приклад Reel і текст із побажаннями. Потім натисни Монтувати.', reply_markup: { keyboard: [[{ text: 'Матеріал готовий' }, { text: 'Монтувати' }], [{ text: 'Назад' }]], resize_keyboard: true, is_persistent: true } }) }}"
-        }
+        },
+        "onError": "continueErrorOutput"
       },
       {
         "id": "17d61bd1-2b65-545d-8f71-349800002031",
@@ -277,7 +281,8 @@
             "id": "reelsTelegram0001",
             "name": "Telegram local"
           }
-        }
+        },
+        "onError": "continueErrorOutput"
       },
       {
         "id": "1e35ed2f-637a-577d-816f-e5462334afe5",
@@ -320,7 +325,8 @@
             "id": "reelsTelegram0001",
             "name": "Telegram local"
           }
-        }
+        },
+        "onError": "continueErrorOutput"
       },
       {
         "id": "b9631312-41bb-5b86-8d40-8adfa85147e7",
@@ -338,7 +344,8 @@
           "sendBody": true,
           "specifyBody": "json",
           "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, text: 'Обери, що зробити.', reply_markup: { keyboard: [[{ text: 'Викласти відео' }, { text: 'Викласти пост' }]], resize_keyboard: true, is_persistent: true } }) }}"
-        }
+        },
+        "onError": "continueErrorOutput"
       },
       {
         "id": "a5905ab4-b4cd-5724-96a6-9110ce7fb8ad",
@@ -356,7 +363,8 @@
           "sendBody": true,
           "specifyBody": "json",
           "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, text: 'Надішли фото й відео для Reel, потім натисни Матеріал готовий. Після цього: відео з музикою, за бажанням приклад Reel і текст із побажаннями, потім Монтувати.', reply_markup: { keyboard: [[{ text: 'Матеріал готовий' }, { text: 'Монтувати' }], [{ text: 'Назад' }]], resize_keyboard: true, is_persistent: true } }) }}"
-        }
+        },
+        "onError": "continueErrorOutput"
       },
       {
         "id": "384ca8ae-9574-564d-86ca-f7bfde6b49b1",
@@ -374,7 +382,8 @@
           "sendBody": true,
           "specifyBody": "json",
           "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, text: 'Змонтувати Reel з фото й відео чи викласти готове відео?', reply_markup: { keyboard: [[{ text: 'Змонтувати' }, { text: 'Готове відео' }], [{ text: 'Назад' }]], resize_keyboard: true, is_persistent: true } }) }}"
-        }
+        },
+        "onError": "continueErrorOutput"
       },
       {
         "id": "f1b9e7b7-5579-5b7c-88ab-358b6a40b4df",
@@ -392,7 +401,8 @@
           "sendBody": true,
           "specifyBody": "json",
           "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, text: 'Надішли готове відео, краще файлом, щоб Telegram його не стискав. За бажанням текст для підпису: кого позначити (@username) і що сказати. Потім натисни Підготувати Reel.', reply_markup: { keyboard: [[{ text: 'Підготувати Reel' }], [{ text: 'Назад' }]], resize_keyboard: true, is_persistent: true } }) }}"
-        }
+        },
+        "onError": "continueErrorOutput"
       },
       {
         "id": "4ac7103d-e6c3-54bb-9c96-76c1c1e1f20c",
@@ -410,7 +420,8 @@
           "sendBody": true,
           "specifyBody": "json",
           "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, text: 'Надішли фото для поста файлами, щоб зберегти повну якість: одне фото — пост, кілька (до 10) — карусель. Потім за бажанням текст: кого позначити (@username) і що сказати. Потім натисни Підготувати пост.', reply_markup: { keyboard: [[{ text: 'Підготувати пост' }], [{ text: 'Назад' }]], resize_keyboard: true, is_persistent: true } }) }}"
-        }
+        },
+        "onError": "continueErrorOutput"
       },
       {
         "id": "d637b7f3-57ad-5b82-bf87-c650ff1819c2",
@@ -425,7 +436,8 @@
           "method": "GET",
           "url": "=http://renderer:8000/inbox/{{ $json.chat_id }}",
           "options": {}
-        }
+        },
+        "onError": "continueErrorOutput"
       },
       {
         "id": "d98ff58b-fdf2-5aea-bf33-965bdc11aa37",
@@ -464,7 +476,8 @@
             "id": "reelsTelegram0001",
             "name": "Telegram local"
           }
-        }
+        },
+        "onError": "continueErrorOutput"
       },
       {
         "id": "7530831e-b2ee-51a7-b9c5-fcf2a8da416e",
@@ -488,7 +501,8 @@
             "id": "reelsTelegram0001",
             "name": "Telegram local"
           }
-        }
+        },
+        "onError": "continueErrorOutput"
       },
       {
         "id": "80c7fe36-ded9-52e1-b13c-ef4306a9d468",
@@ -503,7 +517,8 @@
           "method": "GET",
           "url": "=http://renderer:8000/inbox/{{ $json.chat_id }}",
           "options": {}
-        }
+        },
+        "onError": "continueErrorOutput"
       },
       {
         "id": "d4a02db9-b228-524d-8373-3748e99a793c",
@@ -542,7 +557,8 @@
             "id": "reelsTelegram0001",
             "name": "Telegram local"
           }
-        }
+        },
+        "onError": "continueErrorOutput"
       },
       {
         "id": "ae16f427-3d9a-5fc4-9940-250cf205c73d",
@@ -566,7 +582,8 @@
             "id": "reelsTelegram0001",
             "name": "Telegram local"
           }
-        }
+        },
+        "onError": "continueErrorOutput"
       },
       {
         "id": "b1ef2f4a-89e6-5cc9-9cb2-636a1f251396",
@@ -581,7 +598,8 @@
           "method": "GET",
           "url": "=http://renderer:8000/inbox/{{ $json.chat_id }}",
           "options": {}
-        }
+        },
+        "onError": "continueErrorOutput"
       },
       {
         "id": "e93bda88-2ce3-5aee-a233-cfcf4350e643",
@@ -614,7 +632,8 @@
           "sendBody": true,
           "specifyBody": "json",
           "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, text: !$json.count ? 'Файлів ще немає. Спершу надішли фото або відео.' : 'Для монтажу потрібно від 1 до 12 фото або відео, потім Матеріал готовий і відео з музикою. Файлів зараз: ' + $json.count + '.', reply_markup: { keyboard: [[{ text: 'Матеріал готовий' }, { text: 'Монтувати' }], [{ text: 'Назад' }]], resize_keyboard: true, is_persistent: true } }) }}"
-        }
+        },
+        "onError": "continueErrorOutput"
       },
       {
         "id": "18dd3204-0d39-556b-87ad-07e1bb418167",
@@ -631,8 +650,9 @@
           "options": {},
           "sendBody": true,
           "specifyBody": "json",
-          "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, text: 'Монтую, це займе кілька хвилин.', reply_markup: { keyboard: [[{ text: 'Матеріал готовий' }, { text: 'Монтувати' }], [{ text: 'Назад' }]], resize_keyboard: true, is_persistent: true } }) }}"
-        }
+          "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, text: 'Монтую. Писатиму про кожен довгий крок, а якщо щось зламається, напишу помилку.', reply_markup: { keyboard: [[{ text: 'Матеріал готовий' }, { text: 'Монтувати' }], [{ text: 'Назад' }]], resize_keyboard: true, is_persistent: true } }) }}"
+        },
+        "onError": "continueErrorOutput"
       },
       {
         "id": "53f48a0a-9d8c-5b24-9923-d28eed38fc5b",
@@ -647,7 +667,8 @@
           "method": "DELETE",
           "url": "=http://renderer:8000/inbox/{{ $json.chat_id }}",
           "options": {}
-        }
+        },
+        "onError": "continueErrorOutput"
       },
       {
         "id": "272ebe53-7ae1-5581-87b8-6b69a46ebb31",
@@ -665,7 +686,8 @@
           "sendBody": true,
           "specifyBody": "json",
           "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, text: 'Очищено. Надсилай матеріал для наступного Reel.', reply_markup: { keyboard: [[{ text: 'Матеріал готовий' }, { text: 'Монтувати' }], [{ text: 'Назад' }]], resize_keyboard: true, is_persistent: true } }) }}"
-        }
+        },
+        "onError": "continueErrorOutput"
       },
       {
         "id": "74a008f2-cad3-5af5-a31b-9becdf796143",
@@ -680,7 +702,8 @@
           "method": "GET",
           "url": "=http://renderer:8000/outputs",
           "options": {}
-        }
+        },
+        "onError": "continueErrorOutput"
       },
       {
         "id": "fb7ba357-5129-5f8f-8d34-d40828e6e47e",
@@ -698,7 +721,8 @@
           "sendBody": true,
           "specifyBody": "json",
           "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, text: $json.outputs.length ? 'Відео на сервері:' : 'На сервері немає відео.', reply_markup: { inline_keyboard: $json.outputs.map((o) => [{ text: 'Надіслати ' + o.job_id + ' (' + o.size_mb + ' МБ)', callback_data: 's:' + o.job_id }, { text: 'Видалити ' + o.job_id, callback_data: 'd:' + o.job_id }]) } }) }}"
-        }
+        },
+        "onError": "continueErrorOutput"
       },
       {
         "id": "52a8b10d-f827-5968-ab08-098e8649bece",
@@ -713,7 +737,8 @@
           "method": "POST",
           "url": "=http://renderer:8000/outputs/{{ $('Parse').first().json.arg }}/copies",
           "options": {}
-        }
+        },
+        "onError": "continueErrorOutput"
       },
       {
         "id": "60255c2e-fb48-5fb6-87f2-f9309ccf9444",
@@ -735,7 +760,8 @@
             "id": "reelsTelegram0001",
             "name": "Telegram local"
           }
-        }
+        },
+        "onError": "continueErrorOutput"
       },
       {
         "id": "5bad6b5b-c689-56e7-bd5e-c547d9be21d3",
@@ -750,7 +776,8 @@
           "method": "DELETE",
           "url": "=http://renderer:8000/outputs/{{ $json.arg }}",
           "options": {}
-        }
+        },
+        "onError": "continueErrorOutput"
       },
       {
         "id": "d73c8e0a-0f61-5daf-8e11-71beffd789f3",
@@ -768,7 +795,8 @@
           "sendBody": true,
           "specifyBody": "json",
           "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, text: 'Відео ' + $('Parse').first().json.arg + ' видалено.', reply_markup: { keyboard: [[{ text: 'Матеріал готовий' }, { text: 'Монтувати' }], [{ text: 'Назад' }]], resize_keyboard: true, is_persistent: true } }) }}"
-        }
+        },
+        "onError": "continueErrorOutput"
       },
       {
         "id": "bc4795db-5bbc-5ba9-bc9e-72e16b4152fd",
@@ -915,7 +943,7 @@
         "parameters": {
           "operation": "sendMessage",
           "chatId": "={{ $('Parse').first().json.chat_id }}",
-          "text": "={{ ('Помилка: ' + String($json.error?.message ?? $json.error ?? 'невідома помилка').slice(0, 500)).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}",
+          "text": "={{ ('Помилка на кроці ' + $prevNode.name + ': ' + String($json.error?.message ?? $json.error ?? 'невідома помилка').slice(0, 500)).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}",
           "additionalFields": {
             "appendAttribution": false,
             "parse_mode": "HTML"
@@ -979,7 +1007,8 @@
           "method": "GET",
           "url": "=http://renderer:8000/jobs/{{ $json.job_id }}/previews",
           "options": {}
-        }
+        },
+        "onError": "continueErrorOutput"
       },
       {
         "id": "ae610401-fd62-548f-a527-f5abcfdbf16c",
@@ -994,7 +1023,8 @@
           "operation": "read",
           "fileSelector": "=/data/prompts/{{ $('Previews').first().json.post ? 'post_caption_system.txt' : 'caption_system.txt' }}",
           "options": {}
-        }
+        },
+        "onError": "continueErrorOutput"
       },
       {
         "id": "70769d5b-6dd7-5951-a783-3ced8784b137",
@@ -1008,7 +1038,8 @@
         "parameters": {
           "operation": "text",
           "options": {}
-        }
+        },
+        "onError": "continueErrorOutput"
       },
       {
         "id": "9dab1c1d-e2fc-5f8a-9115-db410d52d01f",
@@ -1118,7 +1149,8 @@
           "method": "POST",
           "url": "=http://renderer:8000/outputs/{{ $('Save Caption').first().json.job_id }}/copies",
           "options": {}
-        }
+        },
+        "onError": "continueErrorOutput"
       },
       {
         "id": "6ecbcfc8-b80b-51e6-8ac3-145c1ad4ad73",
@@ -1142,7 +1174,8 @@
             "id": "reelsTelegram0001",
             "name": "Telegram local"
           }
-        }
+        },
+        "onError": "continueErrorOutput"
       },
       {
         "id": "deefc28d-2d06-5d1c-b439-e7e8138b220a",
@@ -1232,7 +1265,8 @@
             "id": "reelsTelegram0001",
             "name": "Telegram local"
           }
-        }
+        },
+        "onError": "continueErrorOutput"
       },
       {
         "id": "572a330d-227a-5560-af55-9478b58019ab",
@@ -1320,7 +1354,8 @@
             "id": "reelsTelegram0001",
             "name": "Telegram local"
           }
-        }
+        },
+        "onError": "continueErrorOutput"
       },
       {
         "id": "0e83e7ab-a78e-56d2-b5d6-8c1e6c0c0124",
@@ -1358,7 +1393,8 @@
           "method": "POST",
           "url": "=http://renderer:8000/outputs/{{ $('Save Caption').first().json.job_id }}/copies",
           "options": {}
-        }
+        },
+        "onError": "continueErrorOutput"
       },
       {
         "id": "8cdafc24-154d-5034-aeee-3926a79dcc2d",
@@ -1380,7 +1416,8 @@
             "id": "reelsTelegram0001",
             "name": "Telegram local"
           }
-        }
+        },
+        "onError": "continueErrorOutput"
       },
       {
         "id": "4568acad-00a8-5cd1-9da6-e025ba9a61d2",
@@ -1452,7 +1489,8 @@
             "id": "reelsTelegram0001",
             "name": "Telegram local"
           }
-        }
+        },
+        "onError": "continueErrorOutput"
       },
       {
         "id": "15e67bd8-28c5-5a94-88f7-cd145d151449",
@@ -1522,7 +1560,8 @@
             "id": "reelsTelegram0001",
             "name": "Telegram local"
           }
-        }
+        },
+        "onError": "continueErrorOutput"
       },
       {
         "id": "841734f5-44e9-553e-81f0-f5d01bde47c3",
@@ -1540,7 +1579,8 @@
           "sendBody": true,
           "specifyBody": "json",
           "jsonBody": "={{ JSON.stringify($('Previews').first().json.items.length > 1 ? { chat_id: $('Parse').first().json.chat_id, media: $('Previews').first().json.items.map((i) => ({ type: 'photo', media: 'file://' + i.path })) } : { chat_id: $('Parse').first().json.chat_id, photo: 'file://' + $('Previews').first().json.items[0].path }) }}"
-        }
+        },
+        "onError": "continueErrorOutput"
       },
       {
         "id": "e19c5f7f-f537-5697-8ea1-0bf1af5b0fa2",
@@ -1558,7 +1598,8 @@
           "sendBody": true,
           "specifyBody": "json",
           "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, text: $('Save Caption').first().json.caption, reply_markup: { inline_keyboard: [...($('Previews').first().json.items).filter((i) => i.choices).map((i) => ['crop', 'white', 'blur'].map((f) => ({ text: (i.fit === f ? '• ' : '') + i.n + ': ' + ({ crop: 'Обрізати', white: 'Білі поля', blur: 'Розмитий фон' })[f], callback_data: 'f:' + String($('Save Caption').first().json.job_id) + '-' + i.n + '-' + f + '-' + ([].concat($('Send Album').first().json.result).map((m) => m.message_id))[i.n - 1] }))), [{ text: 'Опублікувати', callback_data: 'a:' + String($('Save Caption').first().json.job_id) }, { text: 'Відхилити', callback_data: 'x:' + String($('Save Caption').first().json.job_id) }], [{ text: 'Новий підпис', callback_data: 'r:' + String($('Save Caption').first().json.job_id) }]] } }) }}"
-        }
+        },
+        "onError": "continueErrorOutput"
       },
       {
         "id": "f5e3008f-8ec5-555d-ba3a-74cd3daa4211",
@@ -1576,7 +1617,8 @@
           "sendBody": true,
           "specifyBody": "json",
           "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, message_id: $('Parse').first().json.message_id, text: $('Save Caption').first().json.caption, reply_markup: $('Parse').first().json.markup }) }}"
-        }
+        },
+        "onError": "continueErrorOutput"
       },
       {
         "id": "9ccde8cd-b8a3-5788-bfac-bce49cf3b00e",
@@ -1693,7 +1735,8 @@
             "id": "reelsTelegram0001",
             "name": "Telegram local"
           }
-        }
+        },
+        "onError": "continueErrorOutput"
       },
       {
         "id": "b800b23a-7577-594a-856c-ebf3895db0ed",
@@ -1765,7 +1808,8 @@
           "sendBody": true,
           "specifyBody": "json",
           "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, text: 'Музика для Reel ' + $('Search Audio').first().json.job_id + '. Зараз: ' + ($('Search Audio').first().json.selected ? $('Search Audio').first().json.selected.title + ' — ' + $('Search Audio').first().json.selected.artist : 'власний звук') + ($('Search Audio').first().json.tracks.length ? '' : '\\nНічого не знайдено.') + '\\nОбери трек або відповідай на це повідомлення назвою для пошуку.', reply_markup: { inline_keyboard: [...($('Search Audio').first().json.tracks.map((t) => [{ text: (($('Search Audio').first().json.selected?.id === t.id ? '• ' : '') + t.title + ' — ' + t.artist + ' (' + Math.floor(t.duration_ms / 60000) + ':' + String(Math.floor(t.duration_ms / 1000) % 60).padStart(2, '0') + ')').slice(0, 64), callback_data: 'u:' + $('Search Audio').first().json.job_id + '-' + t.id }])), [{ text: ($('Search Audio').first().json.selected ? '' : '• ') + 'Власний звук', callback_data: 'u:' + $('Search Audio').first().json.job_id + '-0' }]] } }) }}"
-        }
+        },
+        "onError": "continueErrorOutput"
       },
       {
         "id": "966575fe-93af-5f9b-876c-9ca016c51be4",
@@ -1915,7 +1959,8 @@
           "method": "POST",
           "url": "=http://renderer:8000/outputs/{{ $('Set Variant').first().json.job_id }}/copies",
           "options": {}
-        }
+        },
+        "onError": "continueErrorOutput"
       },
       {
         "id": "236ec7aa-c851-5fe1-b554-d812825cb42e",
@@ -1939,7 +1984,8 @@
             "id": "reelsTelegram0001",
             "name": "Telegram local"
           }
-        }
+        },
+        "onError": "continueErrorOutput"
       },
       {
         "id": "fdd3a5aa-f902-5431-a714-d410a49583cf",
@@ -2029,7 +2075,8 @@
             "id": "reelsTelegram0001",
             "name": "Telegram local"
           }
-        }
+        },
+        "onError": "continueErrorOutput"
       },
       {
         "id": "ff693486-21d7-5dae-87e6-9793f2715ed3",
@@ -2053,7 +2100,8 @@
             "id": "reelsTelegram0001",
             "name": "Telegram local"
           }
-        }
+        },
+        "onError": "continueErrorOutput"
       },
       {
         "id": "82afee5d-8add-5661-b83d-cba498361445",
@@ -2134,7 +2182,8 @@
             "id": "reelsTelegram0001",
             "name": "Telegram local"
           }
-        }
+        },
+        "onError": "continueErrorOutput"
       },
       {
         "id": "014da57b-cd9c-504e-8013-162eb8c94712",
@@ -2237,7 +2286,8 @@
           "operation": "read",
           "fileSelector": "/data/prompts/style_system.txt",
           "options": {}
-        }
+        },
+        "onError": "continueErrorOutput"
       },
       {
         "id": "afdba2ee-2dc6-5b27-a857-d33dd692f76e",
@@ -2251,7 +2301,8 @@
         "parameters": {
           "operation": "text",
           "options": {}
-        }
+        },
+        "onError": "continueErrorOutput"
       },
       {
         "id": "a8295216-7f84-5f4e-b1ca-5688768e4d8e",
@@ -2311,6 +2362,82 @@
         "onError": "continueErrorOutput"
       },
       {
+        "id": "4524ea13-1187-545a-8c20-2b1d50ff30c6",
+        "name": "Send Studying",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          1560,
+          1940
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "=http://tg-proxy:8080/sendMessage",
+          "options": {},
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, text: 'Вивчаю приклад, до 10 хв.' }) }}"
+        },
+        "onError": "continueRegularOutput"
+      },
+      {
+        "id": "88df7f4c-654b-5ca2-9afa-60acfbb60c71",
+        "name": "Send Planning",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          2220,
+          2100
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "=http://tg-proxy:8080/sendMessage",
+          "options": {},
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, text: 'Придумую монтаж, до 10 хв.' }) }}"
+        },
+        "onError": "continueRegularOutput"
+      },
+      {
+        "id": "77982b8a-02e2-5002-844e-cb1e2c20b8ca",
+        "name": "Send Drawing",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          2440,
+          2100
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "=http://tg-proxy:8080/sendMessage",
+          "options": {},
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, text: 'Малюю відео, до 30 хв.' }) }}"
+        },
+        "onError": "continueRegularOutput"
+      },
+      {
+        "id": "2c7b8c9d-339f-51ef-9067-3c6166d5090a",
+        "name": "Send Fixing",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          2660,
+          2300
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "=http://tg-proxy:8080/sendMessage",
+          "options": {},
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, text: 'Відео не вийшло: ' + String($json.error?.message ?? $json.error ?? 'невідома помилка').slice(0, 500) + '\\nВиправляю монтаж, до 10 хв.' }) }}"
+        },
+        "onError": "continueRegularOutput"
+      },
+      {
         "id": "2ac4b6b2-ef62-5441-8b1d-6613bc031a39",
         "name": "Beats",
         "type": "n8n-nodes-base.httpRequest",
@@ -2339,7 +2466,8 @@
           "method": "GET",
           "url": "=http://renderer:8000/jobs/{{ $json.job_id }}/material",
           "options": {}
-        }
+        },
+        "onError": "continueErrorOutput"
       },
       {
         "id": "cc96a33d-bf62-5139-bbb6-46e3fffa90b9",
@@ -2354,7 +2482,8 @@
           "operation": "read",
           "options": {},
           "fileSelector": "=/data/prompts/{{ $('Beats').first().json.style ? 'animation_system.txt' : 'montage_system.txt' }}"
-        }
+        },
+        "onError": "continueErrorOutput"
       },
       {
         "id": "c18e752c-a915-52fc-9dfe-c72a1cf7ebe2",
@@ -2368,7 +2497,8 @@
         "parameters": {
           "operation": "text",
           "options": {}
-        }
+        },
+        "onError": "continueErrorOutput"
       },
       {
         "id": "b9a34d3f-dc56-5403-ab03-4683ef3c92d1",
@@ -2630,7 +2760,8 @@
             "id": "reelsTelegram0001",
             "name": "Telegram local"
           }
-        }
+        },
+        "onError": "continueErrorOutput"
       },
       {
         "id": "6eb88439-12c3-5198-b27b-9380301030fd",
@@ -2673,7 +2804,8 @@
             "id": "reelsTelegram0001",
             "name": "Telegram local"
           }
-        }
+        },
+        "onError": "continueErrorOutput"
       },
       {
         "id": "5db79ae6-834a-500d-9fb0-5179a5c116b1",
@@ -2719,7 +2851,8 @@
             "id": "reelsTelegram0001",
             "name": "Telegram local"
           }
-        }
+        },
+        "onError": "continueErrorOutput"
       },
       {
         "id": "0886368e-bd20-53d2-ab70-efca6ce84a4e",
@@ -2775,7 +2908,8 @@
           "sendBody": true,
           "specifyBody": "json",
           "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, text: $('Parse').first().json.key === 'montage_instructions' ? 'Збережено. Нові монтажі та їхні інші варіанти робитимуться за цими інструкціями.' : 'Збережено. Нові підписи робитимуться за цими інструкціями; кнопка Новий підпис застосує їх до вже готового.', reply_markup: { keyboard: [[{ text: 'Матеріал готовий' }, { text: 'Монтувати' }], [{ text: 'Назад' }]], resize_keyboard: true, is_persistent: true } }) }}"
-        }
+        },
+        "onError": "continueErrorOutput"
       },
       {
         "id": "2839e249-2629-5d47-9dac-bc71f50fe08e",
@@ -2793,7 +2927,8 @@
           "sendBody": true,
           "specifyBody": "json",
           "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, text: 'Задовго: ' + $('Parse').first().json.text.length + ' символів, ліміт 1500. Нічого не збережено.', reply_markup: { keyboard: [[{ text: 'Матеріал готовий' }, { text: 'Монтувати' }], [{ text: 'Назад' }]], resize_keyboard: true, is_persistent: true } }) }}"
-        }
+        },
+        "onError": "continueErrorOutput"
       },
       {
         "id": "c4943e48-2a99-5651-8717-97037a9077a2",
@@ -2854,7 +2989,8 @@
             "id": "reelsTelegram0001",
             "name": "Telegram local"
           }
-        }
+        },
+        "onError": "continueErrorOutput"
       },
       {
         "id": "5c8d11d2-3003-5a2e-ab6d-0182f30de2ca",
@@ -2913,7 +3049,8 @@
             "id": "reelsTelegram0001",
             "name": "Telegram local"
           }
-        }
+        },
+        "onError": "continueErrorOutput"
       },
       {
         "id": "32cc970b-90d2-5711-be8b-5a0c16cf3c68",
@@ -2961,7 +3098,8 @@
             "id": "reelsTelegram0001",
             "name": "Telegram local"
           }
-        }
+        },
+        "onError": "continueErrorOutput"
       },
       {
         "id": "488ec1ed-aee5-54d6-b73f-5b9507c350b3",
@@ -3008,7 +3146,8 @@
             "id": "reelsTelegram0001",
             "name": "Telegram local"
           }
-        }
+        },
+        "onError": "continueErrorOutput"
       }
     ],
     "connections": {
@@ -3328,6 +3467,13 @@
               "type": "main",
               "index": 0
             }
+          ],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            }
           ]
         ]
       },
@@ -3405,6 +3551,13 @@
               "type": "main",
               "index": 0
             }
+          ],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            }
           ]
         ]
       },
@@ -3436,6 +3589,13 @@
           [
             {
               "node": "Can Own",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Send Failed",
               "type": "main",
               "index": 0
             }
@@ -3473,6 +3633,13 @@
               "type": "main",
               "index": 0
             }
+          ],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            }
           ]
         ]
       },
@@ -3507,6 +3674,13 @@
               "type": "main",
               "index": 0
             }
+          ],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            }
           ]
         ]
       },
@@ -3515,6 +3689,13 @@
           [
             {
               "node": "Send Videos",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Send Failed",
               "type": "main",
               "index": 0
             }
@@ -3529,6 +3710,13 @@
               "type": "main",
               "index": 0
             }
+          ],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            }
           ]
         ]
       },
@@ -3537,6 +3725,13 @@
           [
             {
               "node": "Send Deleted",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Send Failed",
               "type": "main",
               "index": 0
             }
@@ -3715,6 +3910,13 @@
               "type": "main",
               "index": 0
             }
+          ],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            }
           ]
         ]
       },
@@ -3723,6 +3925,13 @@
           [
             {
               "node": "Read Prompt",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Send Failed",
               "type": "main",
               "index": 0
             }
@@ -3737,6 +3946,13 @@
               "type": "main",
               "index": 0
             }
+          ],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            }
           ]
         ]
       },
@@ -3745,6 +3961,13 @@
           [
             {
               "node": "Caption Instructions",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Send Failed",
               "type": "main",
               "index": 0
             }
@@ -3849,6 +4072,13 @@
               "type": "main",
               "index": 0
             }
+          ],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            }
           ]
         ]
       },
@@ -3857,6 +4087,13 @@
           [
             {
               "node": "Send Own Video",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Send Failed",
               "type": "main",
               "index": 0
             }
@@ -3871,6 +4108,13 @@
               "type": "main",
               "index": 0
             }
+          ],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            }
           ]
         ]
       },
@@ -3879,6 +4123,13 @@
           [
             {
               "node": "Send Post Caption",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Send Failed",
               "type": "main",
               "index": 0
             }
@@ -4023,6 +4274,13 @@
               "type": "main",
               "index": 0
             }
+          ],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            }
           ]
         ]
       },
@@ -4067,6 +4325,13 @@
           [
             {
               "node": "Set Variant",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Send Failed",
               "type": "main",
               "index": 0
             }
@@ -4146,6 +4411,13 @@
               "type": "main",
               "index": 0
             }
+          ],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            }
           ]
         ]
       },
@@ -4200,6 +4472,124 @@
           ]
         ]
       },
+      "Needs Style": {
+        "main": [
+          [
+            {
+              "node": "Beats",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Send Studying",
+              "type": "main",
+              "index": 0
+            },
+            {
+              "node": "Read Style Prompt",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Montage Instructions": {
+        "main": [
+          [
+            {
+              "node": "Send Planning",
+              "type": "main",
+              "index": 0
+            },
+            {
+              "node": "Claude Montage",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Claude Montage": {
+        "main": [
+          [
+            {
+              "node": "Send Drawing",
+              "type": "main",
+              "index": 0
+            },
+            {
+              "node": "Render AI",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            },
+            {
+              "node": "Mark Failed",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Render AI": {
+        "main": [
+          [
+            {
+              "node": "After AI",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Send Fixing",
+              "type": "main",
+              "index": 0
+            },
+            {
+              "node": "Fix Montage",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Fix Montage": {
+        "main": [
+          [
+            {
+              "node": "Send Drawing",
+              "type": "main",
+              "index": 0
+            },
+            {
+              "node": "Render AI Fix",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            },
+            {
+              "node": "Mark Failed",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
       "Style": {
         "main": [
           [
@@ -4223,29 +4613,18 @@
           ]
         ]
       },
-      "Needs Style": {
+      "Read Style Prompt": {
         "main": [
           [
             {
-              "node": "Beats",
+              "node": "Style Prompt Text",
               "type": "main",
               "index": 0
             }
           ],
           [
             {
-              "node": "Read Style Prompt",
-              "type": "main",
-              "index": 0
-            }
-          ]
-        ]
-      },
-      "Read Style Prompt": {
-        "main": [
-          [
-            {
-              "node": "Style Prompt Text",
+              "node": "Send Failed",
               "type": "main",
               "index": 0
             }
@@ -4257,6 +4636,13 @@
           [
             {
               "node": "Claude Style",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Send Failed",
               "type": "main",
               "index": 0
             }
@@ -4340,6 +4726,13 @@
               "type": "main",
               "index": 0
             }
+          ],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            }
           ]
         ]
       },
@@ -4348,6 +4741,13 @@
           [
             {
               "node": "Montage Prompt Text",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Send Failed",
               "type": "main",
               "index": 0
             }
@@ -4362,78 +4762,10 @@
               "type": "main",
               "index": 0
             }
-          ]
-        ]
-      },
-      "Montage Instructions": {
-        "main": [
-          [
-            {
-              "node": "Claude Montage",
-              "type": "main",
-              "index": 0
-            }
-          ]
-        ]
-      },
-      "Claude Montage": {
-        "main": [
-          [
-            {
-              "node": "Render AI",
-              "type": "main",
-              "index": 0
-            }
           ],
           [
             {
               "node": "Send Failed",
-              "type": "main",
-              "index": 0
-            },
-            {
-              "node": "Mark Failed",
-              "type": "main",
-              "index": 0
-            }
-          ]
-        ]
-      },
-      "Render AI": {
-        "main": [
-          [
-            {
-              "node": "After AI",
-              "type": "main",
-              "index": 0
-            }
-          ],
-          [
-            {
-              "node": "Fix Montage",
-              "type": "main",
-              "index": 0
-            }
-          ]
-        ]
-      },
-      "Fix Montage": {
-        "main": [
-          [
-            {
-              "node": "Render AI Fix",
-              "type": "main",
-              "index": 0
-            }
-          ],
-          [
-            {
-              "node": "Send Failed",
-              "type": "main",
-              "index": 0
-            },
-            {
-              "node": "Mark Failed",
               "type": "main",
               "index": 0
             }
@@ -4639,6 +4971,474 @@
           [
             {
               "node": "Send Caption First",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Send Not Accepted": {
+        "main": [
+          [],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Send Role": {
+        "main": [
+          [],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Send Ready": {
+        "main": [
+          [],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Send Not Ready": {
+        "main": [
+          [],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Send Brief Saved": {
+        "main": [
+          [],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Send Menu": {
+        "main": [
+          [],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Send Help": {
+        "main": [
+          [],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Send Video Menu": {
+        "main": [
+          [],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Send Own Help": {
+        "main": [
+          [],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Send Post Help": {
+        "main": [
+          [],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Send Cannot Post": {
+        "main": [
+          [],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Send Preparing": {
+        "main": [
+          [],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Send Cannot Own": {
+        "main": [
+          [],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Send Preparing Own": {
+        "main": [
+          [],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Send Cannot Montage": {
+        "main": [
+          [],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Send Montaging": {
+        "main": [
+          [],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Send Cleared": {
+        "main": [
+          [],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Send Videos": {
+        "main": [
+          [],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Send Stored Video": {
+        "main": [
+          [],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Send Deleted": {
+        "main": [
+          [],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Send Caption": {
+        "main": [
+          [],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Edit Caption": {
+        "main": [
+          [],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Send Own Caption": {
+        "main": [
+          [],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Edit Own Caption": {
+        "main": [
+          [],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Send Post Caption": {
+        "main": [
+          [],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Edit Post Caption": {
+        "main": [
+          [],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Send Not Pending": {
+        "main": [
+          [],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Send Music List": {
+        "main": [
+          [],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Send Variant Caption": {
+        "main": [
+          [],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Send Change Request": {
+        "main": [
+          [],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Send Prompt Menu": {
+        "main": [
+          [],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Send Edit Request": {
+        "main": [
+          [],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Edit Cleared": {
+        "main": [
+          [],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Send Saved": {
+        "main": [
+          [],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Send Too Long": {
+        "main": [
+          [],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Edit Decision": {
+        "main": [
+          [],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Edit Published": {
+        "main": [
+          [],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Send Publish Failed": {
+        "main": [
+          [],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Send Caption First": {
+        "main": [
+          [],
+          [
+            {
+              "node": "Send Failed",
               "type": "main",
               "index": 0
             }

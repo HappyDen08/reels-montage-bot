@@ -594,7 +594,7 @@ switch("Can Montage", "$json.templates.includes('ai') ? 1 : 0", 2, [1010, 160])
 send("Send Cannot Montage",
      "!$json.count ? 'Файлів ще немає. Спершу надішли фото або відео.' : 'Для монтажу потрібно від 1 до 12 фото "
      "або відео, потім " + READY_BUTTON + " і відео з музикою. Файлів зараз: ' + $json.count + '.'", [1120, 80])
-send("Send Montaging", "'Монтую, це займе кілька хвилин.'", [1120, 240])
+send("Send Montaging", "'Монтую. Писатиму про кожен довгий крок, а якщо щось зламається, напишу помилку.'", [1120, 240])
 link("Route", "Inbox Count", KINDS.index("go"))
 link("Inbox Count", "Can Montage")
 link("Can Montage", "Send Cannot Montage", 0)
@@ -637,7 +637,7 @@ http("Render", "POST", R + "/render", [1340, 700],
 pg("Mark Failed", "UPDATE reels.jobs SET status = 'failed' WHERE id = $1",
    "[['tpl', 'go', 'postgo', 'owngo'].includes(" + P + ".kind) ? $('Create Job').first().json.id : 0]", [1560, 900])
 send("Send Failed",
-     "('Помилка: ' + String($json.error?.message ?? $json.error ?? 'невідома помилка').slice(0, 500))" + ESC,
+     "('Помилка на кроці ' + $prevNode.name + ': ' + String($json.error?.message ?? $json.error ?? 'невідома помилка').slice(0, 500))" + ESC,
      [1560, 1060], html=True, keys=None)
 link("Route", "Create Job", KINDS.index("tpl"))
 link("Create Job", "Move Files")
@@ -915,6 +915,26 @@ node("Style Prompt Text", "extractFromFile", 1.1, {"operation": "text", "options
 claude("Claude Style", STYLE_BODY, [2000, 2040])
 http("Save Style", "PUT", R + "/jobs/{{ $('Style').first().json.job_id }}/style", [2220, 2040],
      body="JSON.parse($json.content.find((b) => b.type === 'text').text)", onError="continueErrorOutput")
+
+
+def progress(name, text, pos):
+    """Tells the chat a long step begins. Placed above that step, so n8n runs it first."""
+    return proxy(name, "sendMessage", "{ chat_id: " + P + ".chat_id, text: " + text + " }", pos,
+                 onError="continueRegularOutput")
+
+
+# the limits are the timeouts of the steps: past them the chat gets an error
+progress("Send Studying", "'Вивчаю приклад, до 10 хв.'", [1560, 1940])
+progress("Send Planning", "'Придумую монтаж, до 10 хв.'", [2220, 2100])
+progress("Send Drawing", "'Малюю відео, до 30 хв.'", [2440, 2100])
+progress("Send Fixing",
+         "'Відео не вийшло: ' + String($json.error?.message ?? $json.error ?? 'невідома помилка').slice(0, 500) "
+         "+ '\\nВиправляю монтаж, до 10 хв.'", [2660, 2300])
+link("Needs Style", "Send Studying", 1)
+link("Montage Instructions", "Send Planning")
+link("Claude Montage", "Send Drawing")
+link("Render AI", "Send Fixing", 1)
+link("Fix Montage", "Send Drawing")
 link("Is AI", "Style", 1)
 link("Is AI Variant", "Style", 1)
 link("Style", "Needs Style")
@@ -1064,6 +1084,18 @@ link("Publish", "Unapprove", 1)
 link("Unapprove", "Send Publish Failed")
 link("Caption Ready", "Unapprove Caption", 1)
 link("Unapprove Caption", "Send Caption First")
+
+# every other request, message and file step that fails is reported too, instead of ending the run in silence;
+# not the daily cleanup, which has no chat, nor edits, which Telegram refuses when a button changes nothing
+UNREPORTED = {"Send Failed", "Delete Old Jobs", "Edit Photo", "Edit Fit Keyboard", "Edit Music List"}
+for n in nodes:
+    kind = n["type"].rsplit(".", 1)[-1]
+    if (
+        kind in ("httpRequest", "telegram", "readWriteFile", "extractFromFile")
+        and "onError" not in n and n["name"] not in UNREPORTED
+    ):
+        n["onError"] = "continueErrorOutput"
+        link(n["name"], "Send Failed", 1)
 
 workflow = [{
     "id": "reelsTelegram0001",
